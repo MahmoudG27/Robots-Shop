@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: user
-        image: containerregistryrobots.azurecr.io/user:v1.0.0
+        image: acrrobotshopdeveastus01.azurecr.io/user:v1.0.0
         imagePullPolicy: IfNotPresent
 
         ports:

@@ -1,16 +1,21 @@
 # Terraform
-infra/terraform/environments/dev/.terraform/
-infra/terraform/environments/dev/.terraform.lock.hcl
-infra/terraform/environments/dev/terraform.tfvars
-infra/terraform/environments/dev/terraform.tfstate
-infra/terraform/environments/dev/terraform.tfstate.backup
-infra/terraform/environments/dev/*.tfstate*
-infra/terraform/environments/dev/.tfvars
+# .terraform.lock.hcl is NOT ignored: it pins provider versions + checksums
+# and should be committed (HashiCorp recommendation).
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
 
-infra/terraform/environments/prod/.terraform/
-infra/terraform/environments/prod/.terraform.lock.hcl
-infra/terraform/environments/prod/terraform.tfvars
-infra/terraform/environments/prod/terraform.tfstate
-infra/terraform/environments/prod/terraform.tfstate.backup
-infra/terraform/environments/prod/*.tfstate*
-infra/terraform/environments/prod/.tfvars
+# tfvars hold environment values (subscription id, allowed IPs) and stay
+# local. The committed terraform.tfvars.example files document the variables.
+terraform.tfvars
+
+# VPN client certificates contain private keys - keep them local
+# (only the public root .cer is committed, see modules/vpn/vpn.tf)
+*.pfx

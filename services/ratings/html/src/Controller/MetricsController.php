@@ -9,9 +9,7 @@ use MG\RobotShop\Ratings\Metrics\MetricsRegistry;
 
 class MetricsController
 {
-    /**
-     * @Route("/metrics", methods={"GET"})
-     */
+    #[Route('/metrics', methods: ['GET'])]
     public function metrics(): Response
     {
         $registry = MetricsRegistry::getRegistry();

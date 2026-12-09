@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: dispatch
-          image: containerregistryrobots.azurecr.io/dispatch:v1.0.0
+          image: acrrobotshopdeveastus01.azurecr.io/dispatch:v1.0.0
           imagePullPolicy: IfNotPresent
 
           ports:

@@ -17,7 +17,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
       - name: payment
-        image: containerregistryrobots.azurecr.io/payment:v1.0.0
+        image: acrrobotshopdeveastus01.azurecr.io/payment:v1.0.0
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8080

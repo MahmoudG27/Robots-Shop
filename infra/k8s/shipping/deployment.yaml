@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: shipping
-          image: containerregistryrobots.azurecr.io/shipping:v1.0.0
+          image: acrrobotshopdeveastus01.azurecr.io/shipping:v1.0.0
 
           ports:
             - containerPort: 8080

@@ -6,7 +6,9 @@ COPY pom.xml .
 RUN mvn -B dependency:go-offline
 
 COPY src ./src
-RUN mvn -B package -DskipTests
+# Tests run here (repository queries against in-memory H2), so a broken
+# JPA/Hibernate mapping fails the image build instead of failing in AKS
+RUN mvn -B package
 
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine

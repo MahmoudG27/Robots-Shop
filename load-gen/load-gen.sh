@@ -23,7 +23,7 @@ h - target host, e.g. http://localhost:8080
 
 [ -f ../.env ] && eval "$(grep -E '^[A-Z_]+=' ../.env)"
 
-: "${REPO:?set REPO (e.g. containerregistryrobots.azurecr.io)}"
+: "${REPO:?set REPO (e.g. acrrobotshopdeveastus01.azurecr.io)}"
 TAG=${TAG:-latest}
 
 while getopts 'edn:t:h:' OPT

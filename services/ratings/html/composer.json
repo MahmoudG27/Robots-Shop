@@ -12,7 +12,6 @@
         "symfony/routing": "^5.4",
         "symfony/dependency-injection": "^5.4",
         "symfony/framework-bundle": "^5.4",
-        "doctrine/annotations": "^1.14",
         "symfony/monolog-bundle": "^3.8",
         "promphp/prometheus_client_php": "^2.9"
     },

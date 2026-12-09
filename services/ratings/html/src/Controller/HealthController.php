@@ -28,9 +28,8 @@ class HealthController implements LoggerAwareInterface
     /**
      * Liveness: the PHP process answers. Must not depend on MySQL, or a DB
      * outage would make Kubernetes restart every ratings pod.
-     *
-     * @Route("/_live", methods={"GET"})
      */
+    #[Route('/_live', methods: ['GET'])]
     public function live(): Response
     {
         return new JsonResponse(['live' => true]);
@@ -38,9 +37,8 @@ class HealthController implements LoggerAwareInterface
 
     /**
      * Readiness: can we serve traffic (DB reachable)?
-     *
-     * @Route("/_health", methods={"GET"})
      */
+    #[Route('/_health', methods: ['GET'])]
     public function health(): Response
     {
         $checks = [

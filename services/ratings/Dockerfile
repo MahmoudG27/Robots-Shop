@@ -32,8 +32,10 @@ WORKDIR /var/www/html
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Dependencies first so this layer is cached when only app code changes
-COPY html/composer.json ./
+# Dependencies first so this layer is cached when only app code changes.
+# composer.lock pins exact versions -> reproducible builds; regenerate it with
+# `composer update` (platform php is pinned to 8.3 in composer.json).
+COPY html/composer.json html/composer.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction
 
 # App code

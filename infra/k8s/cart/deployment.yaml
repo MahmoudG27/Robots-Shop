@@ -18,7 +18,7 @@ spec:
 
       containers:
       - name: cart
-        image: containerregistryrobots.azurecr.io/cart:v1.0.0
+        image: acrrobotshopdeveastus01.azurecr.io/cart:v1.0.0
         imagePullPolicy: IfNotPresent
 
         ports:

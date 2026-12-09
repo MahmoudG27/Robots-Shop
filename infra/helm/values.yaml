@@ -1,7 +1,7 @@
 global:
   namespace: default
   imageTag: latest
-  registry: mgrobotsshopcontainerregistry.azurecr.io
+  registry: acrrobotshopdeveastus01.azurecr.io
 
 ingress:
   enabled: true

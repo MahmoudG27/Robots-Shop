@@ -1,0 +1,144 @@
+# Copy to terraform.tfvars and fill in the <placeholders>:
+#   cp terraform.tfvars.example terraform.tfvars
+# terraform.tfvars is git-ignored (it holds your subscription id and IP).
+
+# This file contains the variables for the Azure infrastructure deployment.
+
+# Naming convention (Microsoft CAF abbreviations):
+#   <type>-robotshop-<env>-<workload>-<region>-<nn>   e.g. vnet-robotshop-prod-eastus-01
+#   - <workload> is omitted when there is only one resource of that type
+#   - child resources (subnets, node pools) drop <region>-<nn>
+#   - ACR / Storage allow no hyphens -> acrrobotshopprodeastus01, strobotshopprodeastus01
+
+# This section defines the environment var. 
+environment = "prod"
+
+
+# Azure subscription to deploy into
+subscription_id = "<your-azure-subscription-id>"
+
+# This section defines the variables for the Resource Group
+resource_group_name     = "rg-robotshop-prod-infra-eastus-01" # Name of the resource group
+resource_group_location = "East US"
+
+
+# This section defines the variables for the virtual network.
+virtual_network_name    = "vnet-robotshop-prod-eastus-01"
+virtual_network_address = "10.224.0.0/15"
+
+# This section defines the variables for the subnets in the virtual network.
+infra_subnet_name       = "snet-robotshop-prod-infra"
+infra_subnet_address    = "10.225.0.0/24"
+aks_subnet_name         = "snet-robotshop-prod-aks"
+aks_subnet_address      = "10.224.0.0/16"
+mysql_subnet_name       = "snet-robotshop-prod-mysql"
+mysql_subnet_address    = "10.225.1.0/24"
+vpn_subnet_name         = "GatewaySubnet"
+vpn_subnet_address      = "10.225.2.0/24"
+firewall_subnet_name    = "AzureFirewallSubnet"
+firewall_subnet_address = "10.225.3.0/24"
+appgw_subnet_name       = "snet-robotshop-prod-agw"
+appgw_subnet_address    = "10.225.4.0/24"
+
+infra_nsg_name         = "nsg-robotshop-prod-infra-eastus-01"
+aks_nsg_name           = "nsg-robotshop-prod-aks-eastus-01"
+mysql_nsg_name         = "nsg-robotshop-prod-mysql-eastus-01"
+aks_route_table_name   = "rt-robotshop-prod-aks-eastus-01"
+infra_route_table_name = "rt-robotshop-prod-infra-eastus-01"
+
+# This section defines the variables for the Azure Container Registry (ACR).
+acr_name          = "acrrobotshopprodeastus01"        # Must be globally unique
+acr_sku           = "Premium"                         # Options: Basic, Standard, Premium
+acr_endpoint_name = "pe-robotshop-prod-acr-eastus-01" # Name of the private endpoint for ACR
+
+# This section defines the variables for the MySQL Flexible Server.
+mysql_name                  = "mysql-robotshop-prod-eastus-01" # Must be globally unique
+mysql_admin_username        = "robotshop"                      # Admin username
+mysql_version               = "8.0.21"                         # same major version as the in-cluster mysql:8.0
+mysql_sku                   = "GP_Standard_D2ds_v4"            # General Purpose (required for HA)
+mysql_storage_gb            = 64                               # Storage size in GB (auto-grow enabled)
+mysql_ha_enabled            = true                             # zone-redundant standby (doubles compute cost)
+mysql_backup_retention_days = 7                                # point-in-time restore window (1-35)
+
+# This section defines the variables for the Key Vault.
+# Key Vault names are 3-24 chars -> region dropped from the name
+key_vault_name                       = "kv-robotshop-prod-01"           # Must be globally unique
+key_vault_sku                        = "standard"                       # standard / premium (HSM-backed keys)
+key_vault_soft_delete_retention_days = 90                               # 7-90, can't be changed after creation
+key_vault_endpoint_name              = "pe-robotshop-prod-kv-eastus-01" # Name of the private endpoint for Key Vault
+# Terraform writes the MySQL secrets from your machine, so allow its public IP
+# (everything else is denied; the VNet uses the private endpoint).
+# Update if your IP changes; set [] to make the vault fully private.
+key_vault_allowed_ips = ["<your-public-ip>/32"]
+
+# This section defines the variables for the Virtual Machine.
+runner_vm_name            = "vm-robotshop-prod-runner-eastus-01" # Name of the VM
+runner_vm_size            = "Standard_D4as_v4"                   # VM compute size
+runner_vm_admin_username  = "robotshop"                          # Admin username
+runner_vm_os_disk_type    = "StandardSSD_LRS"                    # Disk type (HDD/SSD/Premium)
+runner_vm_os_disk_size_gb = 128                                  # OS Disk size in GB
+runner_vm_private_ip      = "10.225.0.70"                        # Static private IP for the VM
+
+# This section defines the variables for the AKS cluster.
+aks_name         = "aks-robotshop-prod-eastus-01"          # Name of the AKS cluster
+aks_version      = "1.36.5"                                # Kubernetes version
+aks_resources_rg = "rg-robotshop-prod-aks-nodes-eastus-01" # Resource group for AKS resources
+aks_sku          = "Standard"                              # AKS SKU (Free/Basic/Standard)
+
+agent_pool_name           = "system"            # Name of the agent pool
+agent_pool_vm_size        = "Standard_D4ads_v5" # VM size for the agent nodes
+agent_pool_node_count     = 2                   # Initial number of nodes
+agent_pool_node_min_count = 2                   # Minimum number of nodes for autoscaling
+agent_pool_node_max_count = 3                   # Maximum number of nodes for autoscaling
+agent_pool_os_sku         = "Ubuntu"            # OS SKU for the agent nodes
+agent_pool_os_disk_type   = "Ephemeral"         # OS Disk type for the agent nodes
+agent_pool_os_disk_size   = 128                 # OS Disk size in GB for the agent nodes
+agent_pool_pods_node      = 110                 # Maximum number of pods per node
+
+user_pool_name         = "user"              # Name of the user pool
+user_pool_vm_size      = "Standard_D8ads_v5" # VM size for the user nodes
+user_pool_node_count   = 2                   # Initial number of nodes
+user_pool_os_sku       = "Ubuntu"            # OS SKU for the user nodes
+user_pool_os_disk_type = "Ephemeral"         # OS Disk type for the user nodes
+user_pool_os_disk_size = 128                 # OS Disk size in GB for the user nodes
+user_pool_pods_node    = 110                 # Maximum number of pods per node
+
+# This section defines the variables for the VPN gateway.
+vpn_public_ip_name = "pip-robotshop-prod-vpng-eastus-01" # Name of the public IP for the VPN gateway
+vpn_gateway_name   = "vpng-robotshop-prod-eastus-01"     # Name of the VPN gateway
+vpn_gateway_sku    = "VpnGw1AZ"                          # SKU for the VPN gateway
+vpn_address_pool   = ["172.16.0.0/24"]                   # Address pool for the VPN gateway
+
+# This section defines the variables for the Azure Firewall.
+fw_public_ip_name = "pip-robotshop-prod-afw-eastus-01" # Name of the public IP for the firewall
+fw_name           = "afw-robotshop-prod-eastus-01"     # Name of the firewall
+fw_policy_name    = "afwp-robotshop-prod-eastus-01"    # Name of the firewall policy (rules)
+fw_sku_tier       = "Standard"                         # SKU tier for the firewall
+
+# This section defines the variables for the Application Gateway.
+appgw_name      = "agw-robotshop-prod-eastus-01"     # Name of the Application Gateway
+appgw_ip_name   = "pip-robotshop-prod-agw-eastus-01" # Name of the public IP for the Application Gateway
+appgw_sku       = "WAF_v2"
+waf_policy_name = "waf-robotshop-prod-agw-eastus-01" # Name of the WAF policy
+
+appgw_min_capacity = 2            # Minimum autoscale instances (2 = no single point of failure)
+appgw_max_capacity = 5            # Maximum autoscale instances
+waf_mode           = "Prevention" # Detection = log only, Prevention = block attacks
+
+# This section defines the variables for the Redis Cache.
+redis_name          = "redis-robotshop-prod-eastus-01"    # Must be globally unique
+redis_sku           = "Balanced_B5"                       # Redis SKU (Basic, Standard, Premium)
+redis_endpoint_name = "pe-robotshop-prod-redis-eastus-01" # Name of the Redis endpoint
+
+# This section defines the variables for the Storage Account.
+storage_account_name             = "strobotshopprodeastus01"          # Must be globally unique
+storage_account_tier             = "Standard"                         # Storage Account Tier (Standard_LRS, Standard_GRS, Standard_RAGRS, Premium_LRS)
+storage_account_replication_type = "ZRS"                              # Storage Account Replication Type (LRS, GRS, RAGRS, PLRS)
+storage_account_endpoint_name    = "pe-robotshop-prod-blob-eastus-01" # Name of the Storage Account endpoint
+
+# This section defines the varibales for the Monitoring
+log_analytics_name = "log-robotshop-prod-eastus-01"
+app_insights_name  = "appi-robotshop-prod-eastus-01"
+
+# This section defines the public DNS zone
+dns_zone_name = "robotshop.com" # replace with your own domain

@@ -2,7 +2,7 @@ services:
 # ---------------- WEB ----------------
   web:
     build: ../../services/web
-    image: containerregistryrobots.azurecr.io/web:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/web:v1.0.0
     container_name: web
     ports:
       - "8080:8080"
@@ -27,7 +27,7 @@ services:
 # ---------------- CATALOGUE ----------------
   catalogue:
     build: ../../services/catalogue
-    image: containerregistryrobots.azurecr.io/catalogue:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/catalogue:v1.0.0
     container_name: catalogue
     environment:
       NODE_ENV: production
@@ -43,7 +43,7 @@ services:
 # ---------------- CART ----------------
   cart:
     build: ../../services/cart
-    image: containerregistryrobots.azurecr.io/cart:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/cart:v1.0.0
     container_name: cart
     environment:
       NODE_ENV: production
@@ -61,7 +61,7 @@ services:
 # ---------------- USER ----------------
   user:
     build: ../../services/user
-    image: containerregistryrobots.azurecr.io/user:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/user:v1.0.0
     container_name: user
     environment:
       NODE_ENV: production
@@ -79,7 +79,7 @@ services:
 # ---------------- SHIPPING ----------------
   shipping:
     build: ../../services/shipping
-    image: containerregistryrobots.azurecr.io/shipping:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/shipping:v1.0.0
     container_name: shipping
     environment:
       DB_HOST: mysql
@@ -100,7 +100,7 @@ services:
 # ---------------- PAYMENT ----------------
   payment:
     build: ../../services/payment
-    image: containerregistryrobots.azurecr.io/payment:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/payment:v1.0.0
     container_name: payment
     environment:
       CART_HOST: cart
@@ -124,7 +124,7 @@ services:
 # ---------------- RATINGS ----------------
   ratings:
     build: ../../services/ratings
-    image: containerregistryrobots.azurecr.io/ratings:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/ratings:v1.0.0
     container_name: ratings
     environment:
       REDIS_HOST: redis
@@ -146,7 +146,7 @@ services:
 # ---------------- DISPATCH ----------------
   dispatch:
     build: ../../services/dispatch
-    image: containerregistryrobots.azurecr.io/dispatch:v1.0.0
+    image: acrrobotshopdeveastus01.azurecr.io/dispatch:v1.0.0
     container_name: dispatch
     environment:
       AMQP_HOST: rabbitmq

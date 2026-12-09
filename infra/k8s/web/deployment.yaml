@@ -31,7 +31,7 @@ spec:
               memory: 64Mi
           
         - name: web
-          image: containerregistryrobots.azurecr.io/web:v1.0.0
+          image: acrrobotshopdeveastus01.azurecr.io/web:v1.0.0
           imagePullPolicy: IfNotPresent
 
           ports:

@@ -1,13 +1,15 @@
-# Environment Variable  =  "dev"
+# =============================================================
+# Input variables - values are set in terraform.tfvars
+# =============================================================
+
+# Environment Variable
 variable "environment" {
-  type = string
+  description = "Deployment environment"
+  type        = string
 }
 
+# Azure subscription to deploy into
 variable "subscription_id" {
-  type = string
-}
-
-variable "tenant_id" {
   type = string
 }
 
@@ -48,7 +50,7 @@ variable "aks_subnet_address" {
   type = string
 }
 
-# MYSQL Server Subnet
+# MySQL Subnet
 variable "mysql_subnet_name" {
   type = string
 }
@@ -64,7 +66,15 @@ variable "vpn_subnet_address" {
   type = string
 }
 
-# Application gateway Subnet
+# Firewall Subnet
+variable "firewall_subnet_name" {
+  type = string
+}
+variable "firewall_subnet_address" {
+  type = string
+}
+
+# Application Gateway Subnet
 variable "appgw_subnet_name" {
   type = string
 }
@@ -72,7 +82,26 @@ variable "appgw_subnet_address" {
   type = string
 }
 
-#####################################
+# Network security group
+variable "infra_nsg_name" {
+  type = string
+}
+variable "aks_nsg_name" {
+  type = string
+}
+variable "mysql_nsg_name" {
+  type = string
+}
+
+# Route Tables
+variable "aks_route_table_name" {
+  type = string
+}
+variable "infra_route_table_name" {
+  type = string
+}
+
+###########################################
 
 # Azure container registry
 variable "acr_name" {
@@ -83,44 +112,17 @@ variable "acr_sku" {
   type = string
 }
 
-variable "acr_private_dns_zone_name" {
-  type = string
-}
-
 variable "acr_endpoint_name" {
-  type = string
-}
-
-###########################################
-
-# Key Vault Enviroments
-variable "key_vault_name" {
-  type = string
-}
-
-variable "key_vault_sku" {
-  type = string
-}
-
-variable "key_vault_soft_delete_retention_days" {
-  type = number
-}
-
-variable "key_vault_endpoint_name" {
-  type = string
-}
-
-variable "key_vault_private_dns_zone_name" {
   type = string
 }
 
 #####################################
 
-# Flexible MySQL Server
+# MySQL Flexible Server
 variable "mysql_name" {
   type = string
 }
-variable "mysql_user" {
+variable "mysql_admin_username" {
   type = string
 }
 variable "mysql_version" {
@@ -129,89 +131,85 @@ variable "mysql_version" {
 variable "mysql_sku" {
   type = string
 }
-
-# Replica MySQL Server
-variable "mysql_replica_name" {
-  type = string
+variable "mysql_storage_gb" {
+  type = number
 }
-
-# DNS for MySQL server
-variable "mysql_dns_zone_name" {
-  type = string
+variable "mysql_ha_enabled" {
+  type = bool
 }
-
-#####################################
-
-# Runner VM
-variable "agent_vm_name" {
-  type = string
-}
-
-variable "agent_vm_size" {
-  type = string
-}
-
-variable "agent_vm_admin_username" {
-  type = string
-}
-
-variable "agent_vm_computer_name" {
-  type = string
-}
-
-variable "agent_vm_os_disk_type" {
-  type = string
-}
-
-variable "agent_vm_os_disk_size_gb" {
+variable "mysql_backup_retention_days" {
   type = number
 }
 
-variable "agent_nic_name" {
+#####################################
+
+# Key Vault
+variable "key_vault_name" {
   type = string
 }
-
-variable "agent_nic_private_ip" {
+variable "key_vault_sku" {
   type = string
 }
-
-########################################
-
-variable "vpn_public_ip_name" {
+variable "key_vault_soft_delete_retention_days" {
+  type = number
+}
+variable "key_vault_endpoint_name" {
   type = string
 }
-
-variable "vpn_gateway_name" {
-  type = string
-}
-
-variable "vpn_gateway_sku" {
-  type = string
-}
-
-variable "vpn_address_pool" {
-  type = list(string)
-}
-
-########################################
-
-# NAT gateway variables
-variable "nat_public_ip_name" {
-  type = string
-}
-
-variable "nat_gateway_name" {
-  type = string
+variable "key_vault_allowed_ips" {
+  description = "Public IPs (CIDR) allowed through the Key Vault firewall - the machine running Terraform when it is outside the VNet. Empty = private only"
+  type        = list(string)
+  default     = []
 }
 
 #####################################
 
-# Application Gateway variables
-variable "appgw_name" {
+# GitHub Actions runner VM
+variable "runner_vm_name" {
   type = string
 }
 
-variable "appgw_ip_name" {
+variable "runner_vm_size" {
+  type = string
+}
+
+variable "runner_vm_admin_username" {
+  type = string
+}
+
+variable "runner_vm_os_disk_type" {
+  type = string
+}
+
+variable "runner_vm_os_disk_size_gb" {
+  type = number
+}
+
+variable "runner_vm_private_ip" {
+  type = string
+}
+
+########################################
+
+# Firewall variables
+variable "ssh_allowed_ips" {
+  description = "Public IPs allowed to SSH to the runner VM through the firewall (DNAT)"
+  type        = list(string)
+}
+
+variable "fw_public_ip_name" {
+  type = string
+}
+
+variable "fw_name" {
+  type = string
+}
+
+variable "fw_policy_name" {
+  type = string
+}
+
+variable "fw_sku_tier" {
   type = string
 }
 
@@ -284,14 +282,6 @@ variable "user_pool_node_count" {
   type = number
 }
 
-variable "user_pool_node_min_count" {
-  type = number
-}
-
-variable "user_pool_node_max_count" {
-  type = number
-}
-
 variable "user_pool_pods_node" {
   type = number
 }
@@ -309,3 +299,79 @@ variable "user_pool_os_disk_size" {
 }
 
 ##########################################
+
+variable "appgw_name" {
+  type = string
+}
+
+variable "appgw_ip_name" {
+  type = string
+}
+
+variable "waf_policy_name" {
+  type = string
+}
+
+variable "appgw_sku" {
+  type = string
+}
+
+variable "appgw_min_capacity" {
+  type = number
+}
+
+variable "appgw_max_capacity" {
+  type = number
+}
+
+variable "waf_mode" {
+  type = string
+}
+
+##########################################
+
+variable "redis_name" {
+  type = string
+}
+
+variable "redis_sku" {
+  type = string
+}
+
+variable "redis_endpoint_name" {
+  type = string
+}
+
+##########################################
+
+variable "storage_account_name" {
+  type = string
+}
+
+variable "storage_account_tier" {
+  type = string
+}
+
+variable "storage_account_replication_type" {
+  type = string
+}
+
+variable "storage_account_endpoint_name" {
+  type = string
+}
+
+##########################################
+
+variable "log_analytics_name" {
+  type = string
+}
+
+variable "app_insights_name" {
+  type = string
+}
+
+##########################################
+
+variable "dns_zone_name" {
+  type = string
+}

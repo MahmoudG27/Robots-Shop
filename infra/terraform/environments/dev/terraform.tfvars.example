@@ -1,0 +1,145 @@
+# Copy to terraform.tfvars and fill in the <placeholders>:
+#   cp terraform.tfvars.example terraform.tfvars
+# terraform.tfvars is git-ignored (it holds your subscription id and IP).
+
+# This file contains the variables for the Azure infrastructure deployment (DEV).
+# Sized for testing at the lowest cost - NOT for production workloads.
+
+# Naming convention (Microsoft CAF abbreviations):
+#   <type>-robotshop-<env>-<workload>-<region>-<nn>   e.g. vnet-robotshop-dev-eastus-01
+#   - <workload> is omitted when there is only one resource of that type
+#   - child resources (subnets, node pools) drop <region>-<nn>
+#   - ACR / Storage allow no hyphens -> acrrobotshopdeveastus01, strobotshopdeveastus01
+
+# This section defines the environment var.
+environment = "dev"
+
+# Azure subscription to deploy into
+subscription_id = "<your-azure-subscription-id>"
+
+# This section defines the variables for the Resource Group
+resource_group_name     = "rg-robotshop-dev-infra-eastus-01" # Name of the resource group
+resource_group_location = "East US"
+
+# This section defines the variables for the virtual network.
+# Different range from prod (10.224.0.0/15) so dev/prod can be peered later
+virtual_network_name    = "vnet-robotshop-dev-eastus-01"
+virtual_network_address = "10.226.0.0/15"
+
+# This section defines the variables for the subnets in the virtual network.
+infra_subnet_name       = "snet-robotshop-dev-infra"
+infra_subnet_address    = "10.227.0.0/24"
+aks_subnet_name         = "snet-robotshop-dev-aks"
+aks_subnet_address      = "10.226.0.0/16"
+mysql_subnet_name       = "snet-robotshop-dev-mysql"
+mysql_subnet_address    = "10.227.1.0/24"
+vpn_subnet_name         = "GatewaySubnet" # reserved - no VPN gateway in dev
+vpn_subnet_address      = "10.227.2.0/24"
+firewall_subnet_name    = "AzureFirewallSubnet"
+firewall_subnet_address = "10.227.3.0/24"
+appgw_subnet_name       = "snet-robotshop-dev-agw"
+appgw_subnet_address    = "10.227.4.0/24"
+
+infra_nsg_name         = "nsg-robotshop-dev-infra-eastus-01"
+aks_nsg_name           = "nsg-robotshop-dev-aks-eastus-01"
+mysql_nsg_name         = "nsg-robotshop-dev-mysql-eastus-01"
+aks_route_table_name   = "rt-robotshop-dev-aks-eastus-01"
+infra_route_table_name = "rt-robotshop-dev-infra-eastus-01"
+
+# This section defines the variables for the Azure Container Registry (ACR).
+# Premium is the only SKU that supports Private Endpoints - kept as is (~$50/month)
+acr_name          = "acrrobotshopdeveastus01" # Must be globally unique
+acr_sku           = "Premium"
+acr_endpoint_name = "pe-robotshop-dev-acr-eastus-01"
+
+# This section defines the variables for the MySQL Flexible Server.
+# Burstable B1ms (1 vCPU / 2GB) - VNet integration, no HA
+mysql_name                  = "mysql-robotshop-dev-eastus-01" # Must be globally unique
+mysql_admin_username        = "robotshop"
+mysql_version               = "8.0.21"          # same major version as the in-cluster mysql:8.0
+mysql_sku                   = "B_Standard_B1ms" # prod: GP_Standard_D2ds_v4
+mysql_storage_gb            = 20                # minimum, auto-grow enabled
+mysql_ha_enabled            = false             # Burstable SKUs do not support HA
+mysql_backup_retention_days = 1
+
+# This section defines the variables for the Key Vault.
+# Key Vault names are 3-24 chars -> region dropped from the name
+key_vault_name                       = "kv-robotshop-dev-01" # Must be globally unique
+key_vault_sku                        = "standard"
+key_vault_soft_delete_retention_days = 7
+key_vault_endpoint_name              = "pe-robotshop-dev-kv-eastus-01"
+# No VPN in dev: Terraform writes the secrets from your machine, so allow its
+# public IP (same as ssh_allowed_ips). Update if your IP changes.
+key_vault_allowed_ips = ["<your-public-ip>/32"] # your public IP (curl ifconfig.me) - update if it changes
+
+# This section defines the variables for the Virtual Machine.
+runner_vm_name            = "vm-robotshop-dev-runner-eastus-01"
+runner_vm_size            = "Standard_B2as_v2" # 2 vCPU / 8GB burstable (prod: D4as_v4)
+runner_vm_admin_username  = "robotshop"
+runner_vm_os_disk_type    = "StandardSSD_LRS"
+runner_vm_os_disk_size_gb = 64
+runner_vm_private_ip      = "10.227.0.70"
+
+# This section defines the variables for the AKS cluster.
+aks_name         = "aks-robotshop-dev-eastus-01"
+aks_version      = "1.36.5"
+aks_resources_rg = "rg-robotshop-dev-aks-nodes-eastus-01"
+aks_sku          = "Free" # No uptime SLA - saves $73/month (prod: Standard)
+
+# System pool: 1 node, D2ads_v5 (smallest size with a temp disk for Ephemeral OS)
+agent_pool_name           = "system"
+agent_pool_vm_size        = "Standard_D2ads_v5"
+agent_pool_node_count     = 1
+agent_pool_node_min_count = 1
+agent_pool_node_max_count = 2
+agent_pool_os_sku         = "Ubuntu"
+agent_pool_os_disk_type   = "Ephemeral"
+agent_pool_os_disk_size   = 64 # must fit in the temp disk (D2ads_v5 = 75GB)
+agent_pool_pods_node      = 110
+
+# User pool: 1 node, D4ads_v5 (4 vCPU / 16GB)
+user_pool_name         = "user"
+user_pool_vm_size      = "Standard_D4ads_v5"
+user_pool_node_count   = 1
+user_pool_os_sku       = "Ubuntu"
+user_pool_os_disk_type = "Ephemeral"
+user_pool_os_disk_size = 64
+user_pool_pods_node    = 110
+
+# This section defines the variables for the Azure Firewall.
+# Basic tier needs an extra management subnet/IP that the module doesn't create yet
+fw_public_ip_name = "pip-robotshop-dev-afw-eastus-01"
+fw_name           = "afw-robotshop-dev-eastus-01"
+fw_policy_name    = "afwp-robotshop-dev-eastus-01" # Name of the firewall policy (rules)
+fw_sku_tier       = "Standard"
+
+# SSH to the runner VM: ssh -p 2222 robotshop@<firewall_public_ip>
+ssh_allowed_ips = ["<your-public-ip>/32"] # your public IP (curl ifconfig.me) - update if it changes
+
+# This section defines the variables for the Application Gateway.
+appgw_name      = "agw-robotshop-dev-eastus-01"
+appgw_ip_name   = "pip-robotshop-dev-agw-eastus-01"
+appgw_sku       = "WAF_v2"                          # WAF policy in the module requires WAF_v2
+waf_policy_name = "waf-robotshop-dev-agw-eastus-01" # Name of the WAF policy
+
+appgw_min_capacity = 0 # scale to zero when idle - only the fixed hourly fee is billed
+appgw_max_capacity = 2
+waf_mode           = "Prevention"
+
+# This section defines the variables for the Redis Cache.
+redis_name          = "redis-robotshop-dev-eastus-01" # Must be globally unique
+redis_sku           = "Balanced_B0"                   # smallest Azure Managed Redis (prod: Balanced_B5)
+redis_endpoint_name = "pe-robotshop-dev-redis-eastus-01"
+
+# This section defines the variables for the Storage Account.
+storage_account_name             = "strobotshopdeveastus01" # Must be globally unique (3-24 lowercase letters/numbers)
+storage_account_tier             = "Standard"
+storage_account_replication_type = "LRS" # prod: ZRS
+storage_account_endpoint_name    = "pe-robotshop-dev-blob-eastus-01"
+
+# This section defines the varibales for the Monitoring
+log_analytics_name = "log-robotshop-dev-eastus-01"
+app_insights_name  = "appi-robotshop-dev-eastus-01"
+
+# This section defines the public DNS zone
+dns_zone_name = "dev.robotshop.com" # replace with your own domain

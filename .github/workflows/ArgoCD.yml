@@ -9,7 +9,10 @@ on:
   workflow_dispatch:
 
 env:
-  REGISTRY: mgrobotsshopcontainerregistry.azurecr.io
+  # ACR created by Terraform (infra/terraform/environments/dev). To push to
+  # another registry (e.g. prod) set the repo variable ACR_NAME
+  # (Settings -> Secrets and variables -> Actions -> Variables).
+  REGISTRY: ${{ vars.ACR_NAME || 'acrrobotshopdeveastus01' }}.azurecr.io
 
 jobs:
 
@@ -60,9 +63,15 @@ jobs:
           echo '${{ needs.detect.outputs.services }}' > changes.json
           echo "changed=$(jq -r '.${{ matrix.service }} // false' changes.json)" >> $GITHUB_OUTPUT
 
+      # The runner VM's managed identity has AcrPush on the registry (terraform
+      # acr module). The ACR is private-only: reached through its private
+      # endpoint from inside the VNet. Passing the login server (FQDN) lets
+      # az skip the ARM lookup, which AcrPush alone is not allowed to do.
       - name: Login to ACR
         if: steps.check.outputs.changed == 'true'
-        run: az acr login --name mgrobotsshopcontainerregistry
+        run: |
+          az login --identity --output none
+          az acr login --name "$REGISTRY"
 
       - name: Setup Buildx
         if: steps.check.outputs.changed == 'true'
@@ -91,6 +100,9 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           which yq || sudo snap install yq
+
+          # keep the chart pointing at the registry the image was pushed to
+          yq -i ".global.registry = \"$REGISTRY\"" infra/helm/values.yaml
 
           if [ "$SERVICE" = "web" ]; then
             yq -i ".web.tag = \"$SHA\"" infra/helm/values.yaml

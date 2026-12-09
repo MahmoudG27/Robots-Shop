@@ -16,9 +16,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Annotation\Route;
 
-/**
- * @Route("/api")
- */
+#[Route('/api')]
 class RatingsApiController implements LoggerAwareInterface
 {
     use LoggerAwareTrait;
@@ -39,9 +37,7 @@ class RatingsApiController implements LoggerAwareInterface
         $this->catalogueService = $catalogueService;
     }
 
-    /**
-     * @Route(path="/rate/{sku}/{score}", methods={"PUT"})
-     */
+    #[Route('/rate/{sku}/{score}', methods: ['PUT'])]
     public function put(Request $request, string $sku, int $score): Response
     {
         $score = min(max(1, $score), 5);
@@ -72,9 +68,7 @@ class RatingsApiController implements LoggerAwareInterface
         ]);
     }
 
-    /**
-     * @Route("/fetch/{sku}", methods={"GET"})
-     */
+    #[Route('/fetch/{sku}', methods: ['GET'])]
     public function get(Request $request, string $sku): Response
     {
         try {

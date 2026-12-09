@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: catalogue
-        image: containerregistryrobots.azurecr.io/catalogue:v1.0.0
+        image: acrrobotshopdeveastus01.azurecr.io/catalogue:v1.0.0
         imagePullPolicy: IfNotPresent
 
         ports:

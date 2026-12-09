@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: ratings
-        image: containerregistryrobots.azurecr.io/ratings:v1.0.0
+        image: acrrobotshopdeveastus01.azurecr.io/ratings:v1.0.0
         imagePullPolicy: IfNotPresent
 
         ports:
