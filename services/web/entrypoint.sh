@@ -11,4 +11,5 @@ envsubst '${CATALOGUE_HOST} ${USER_HOST} ${CART_HOST} ${SHIPPING_HOST} ${PAYMENT
 
 echo "Nginx config generated"
 
-nginx -g "daemon off;"
+# exec: nginx becomes PID 1 and receives SIGTERM/SIGQUIT directly
+exec nginx -g "daemon off;"

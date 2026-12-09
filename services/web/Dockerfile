@@ -1,8 +1,4 @@
-FROM nginx:1.25-alpine
-
-WORKDIR /app
-
-RUN apk add --no-cache bash curl
+FROM nginx:1.27-alpine
 
 RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx.conf /etc/nginx/nginx.conf
@@ -12,6 +8,14 @@ RUN chmod +x /entrypoint.sh
 
 COPY static /usr/share/nginx/html
 
+# Run as the unprivileged nginx user (uid 101). Port 8080 needs no root; the
+# entrypoint must be able to write the rendered config, and nginx its temp dirs.
+RUN chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx
+USER nginx
+
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=3s --retries=2 \
+  CMD wget -q --spider http://127.0.0.1:8080/health || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]

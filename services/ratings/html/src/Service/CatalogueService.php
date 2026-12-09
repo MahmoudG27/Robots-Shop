@@ -24,25 +24,33 @@ class CatalogueService implements LoggerAwareInterface
 
     public function checkSKU(string $sku): bool
     {
-        $url = sprintf('%s/product/%s', $this->catalogueUrl, $sku);
+        $url = sprintf('%s/product/%s', $this->catalogueUrl, rawurlencode($sku));
 
-        $opt = [
-            CURLOPT_RETURNTRANSFER => true,
-        ];
         $curl = curl_init($url);
-        curl_setopt_array($curl, $opt);
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            // never hang a PHP worker on a slow catalogue
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => 5,
+        ]);
 
-        $data = curl_exec($curl);
-        if ($data === false) {
-            $this->logger->error('failed to connect to catalogue');
-            throw new Exception('Failed to connect to catalogue');
+        try {
+            $data = curl_exec($curl);
+            if ($data === false) {
+                $this->logger->error('failed to connect to catalogue: '.curl_error($curl));
+                throw new Exception('Failed to connect to catalogue');
+            }
+
+            $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            $this->logger->info("catalogue status $status");
+
+            if ($status >= 500) {
+                throw new Exception("Catalogue error $status");
+            }
+
+            return 200 === $status;
+        } finally {
+            curl_close($curl);
         }
-
-        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        $this->logger->info("catalogue status $status");
-
-        curl_close($curl);
-
-        return 200 === $status;
     }
 }

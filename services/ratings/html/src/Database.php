@@ -35,21 +35,28 @@ class Database implements LoggerAwareInterface
         $this->password = $password;
     }
 
+    /**
+     * @throws PDOException when the database is unreachable
+     */
     public function getConnection(): PDO
     {
         $opt = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_TIMEOUT => 3,
         ];
 
         try {
             return new PDO($this->dsn, $this->user, $this->password, $opt);
         } catch (PDOException $e) {
-            $msg = $e->getMessage();
-            $this->logger->error("Database error $msg");
+            // log and rethrow: returning null here would violate the PDO
+            // return type and surface as an opaque TypeError
+            if ($this->logger) {
+                $this->logger->error('Database error '.$e->getMessage());
+            }
 
-            return null;
+            throw $e;
         }
     }
 }

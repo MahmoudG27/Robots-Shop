@@ -21,6 +21,13 @@ server {
         add_header Cache-Control "public";
     }
 
+    # ---- internal-only endpoints: never proxied from the internet ----
+    # service-to-service calls (shipping -> cart, payment -> user)
+    location ^~ /api/cart/shipping/ { return 404; }
+    location ^~ /api/user/order/    { return 404; }
+    # metrics / actuator are scraped in-cluster, not through the web tier
+    location ~ ^/api/[^/]+/(metrics|actuator)(/|$) { return 404; }
+
     location /api/catalogue/ {
         proxy_pass http://${CATALOGUE_HOST}:8080/;
         proxy_set_header Host $http_host;
@@ -94,8 +101,12 @@ server {
         return 200 "ok";
     }
 
-    location /stub_status {
-    stub_status;
-    allow all;
+    # scraped by the nginx-exporter sidecar over localhost only
+    location = /stub_status {
+        stub_status;
+        access_log off;
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
     }
 }

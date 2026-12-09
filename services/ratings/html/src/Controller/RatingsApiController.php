@@ -44,44 +44,32 @@ class RatingsApiController implements LoggerAwareInterface
      */
     public function put(Request $request, string $sku, int $score): Response
     {
-        // --- Prometheus metrics setup ---
-        $registry = MetricsRegistry::getRegistry();
-        $counter = $registry->getOrRegisterCounter(
-            'ratings',
-            'http_requests_total',
-            'Total HTTP Requests',
-            ['method', 'route', 'status']
-        );
-
         $score = min(max(1, $score), 5);
 
         try {
-            if (false === $this->catalogueService->checkSKU($sku)) {
-                throw new NotFoundHttpException("$sku not found");
-            }
+            $exists = $this->catalogueService->checkSKU($sku);
         } catch (\Exception $e) {
-            $counter->inc(['PUT', '/api/rate', '500']);
+            $this->countRequest('PUT', '/api/rate', 500);
             throw new HttpException(500, $e->getMessage(), $e);
         }
 
+        if (false === $exists) {
+            $this->countRequest('PUT', '/api/rate', 404);
+            throw new NotFoundHttpException("$sku not found");
+        }
+
         try {
-            $rating = $this->ratingsService->ratingBySku($sku);
-            if ($rating['rating_count'] === 0) {
-                $this->ratingsService->addRatingForSKU($sku, $score);
-            } else {
-                $newAvg = (($rating['avg_rating'] * $rating['rating_count']) + $score) / ($rating['rating_count'] + 1);
-                $this->ratingsService->updateRatingForSKU($sku, $newAvg, $rating['rating_count'] + 1);
-            }
-
-            $counter->inc(['PUT', '/api/rate', '200']);
-
-            return new JsonResponse([
-                'success' => true,
-            ]);
+            $this->ratingsService->addRating($sku, $score);
         } catch (\Exception $e) {
-            $counter->inc(['PUT', '/api/rate', '500']);
+            $this->countRequest('PUT', '/api/rate', 500);
             throw new HttpException(500, 'Unable to update rating', $e);
         }
+
+        $this->countRequest('PUT', '/api/rate', 200);
+
+        return new JsonResponse([
+            'success' => true,
+        ]);
     }
 
     /**
@@ -89,27 +77,41 @@ class RatingsApiController implements LoggerAwareInterface
      */
     public function get(Request $request, string $sku): Response
     {
-        // --- Prometheus metrics setup ---
-        $registry = MetricsRegistry::getRegistry();
-        $counter = $registry->getOrRegisterCounter(
-            'ratings',
-            'http_requests_total',
-            'Total HTTP Requests',
-            ['method', 'route', 'status']
-        );
-
         try {
             $data = $this->ratingsService->ratingBySku($sku);
-            if ($data['rating_count'] === 0) {
-                throw new NotFoundHttpException("$sku not found");
-            }
-
-            $counter->inc(['GET', '/api/fetch', '200']);
-
-            return new JsonResponse($data);
         } catch (\Exception $e) {
-            $counter->inc(['GET', '/api/fetch', '500']);
+            $this->countRequest('GET', '/api/fetch', 500);
             throw new HttpException(500, $e->getMessage(), $e);
+        }
+
+        if ($data['rating_count'] === 0) {
+            $this->countRequest('GET', '/api/fetch', 404);
+            throw new NotFoundHttpException("$sku not found");
+        }
+
+        $this->countRequest('GET', '/api/fetch', 200);
+
+        return new JsonResponse($data);
+    }
+
+    /**
+     * Metrics live in Redis; a Redis outage must not fail the API request.
+     */
+    private function countRequest(string $method, string $route, int $status): void
+    {
+        try {
+            MetricsRegistry::getRegistry()
+                ->getOrRegisterCounter(
+                    'ratings',
+                    'http_requests_total',
+                    'Total HTTP Requests',
+                    ['method', 'route', 'status']
+                )
+                ->inc([$method, $route, (string) $status]);
+        } catch (\Throwable $e) {
+            if ($this->logger) {
+                $this->logger->warning('failed to record metric: '.$e->getMessage());
+            }
         }
     }
 }

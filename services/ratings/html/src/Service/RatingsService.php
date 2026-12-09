@@ -11,8 +11,15 @@ use Psr\Log\LoggerAwareTrait;
 class RatingsService implements LoggerAwareInterface
 {
     private const QUERY_RATINGS_BY_SKU = 'select avg_rating, rating_count from ratings where sku = ?';
-    private const QUERY_UPDATE_RATINGS_BY_SKU = 'update ratings set avg_rating = ?, rating_count = ? where sku = ?';
-    private const QUERY_INSERT_RATING = 'insert into ratings(sku, avg_rating, rating_count) values(?, ?, ?)';
+
+    // Single atomic statement (sku is the PRIMARY KEY). The previous
+    // read-then-write lost votes under concurrent requests. MySQL applies
+    // SET assignments left to right, so avg_rating is computed with the old
+    // rating_count before rating_count is incremented.
+    private const QUERY_ADD_RATING = 'insert into ratings(sku, avg_rating, rating_count) values(?, ?, 1) '
+        .'on duplicate key update '
+        .'avg_rating = ((avg_rating * rating_count) + ?) / (rating_count + 1), '
+        .'rating_count = rating_count + 1';
 
     use LoggerAwareTrait;
 
@@ -37,8 +44,9 @@ class RatingsService implements LoggerAwareInterface
 
         $data = $stmt->fetch();
         if ($data) {
-            // for some reason avg_rating is return as a string
+            // DECIMAL columns come back as strings
             $data['avg_rating'] = (float) $data['avg_rating'];
+            $data['rating_count'] = (int) $data['rating_count'];
 
             return $data;
         }
@@ -47,21 +55,12 @@ class RatingsService implements LoggerAwareInterface
         return ['avg_rating' => 0, 'rating_count' => 0];
     }
 
-    public function updateRatingForSKU(string $sku, $score, int $count): void
+    public function addRating(string $sku, int $score): void
     {
-        $stmt = $this->connection->prepare(self::QUERY_UPDATE_RATINGS_BY_SKU);
-        if (!$stmt->execute([$score, $count, $sku])) {
-            $this->logger->error('failed to update rating');
-            throw new \Exception('Failed to update data', 500);
-        }
-    }
-
-    public function addRatingForSKU($sku, $rating): void
-    {
-        $stmt = $this->connection->prepare(self::QUERY_INSERT_RATING);
-        if (!$stmt->execute([$sku, $rating, 1])) {
-            $this->logger->error('failed to insert data');
-            throw new \Exception('Failed to insert data', 500);
+        $stmt = $this->connection->prepare(self::QUERY_ADD_RATING);
+        if (!$stmt->execute([$sku, $score, $score])) {
+            $this->logger->error('failed to add rating');
+            throw new \Exception('Failed to add rating', 500);
         }
     }
 }

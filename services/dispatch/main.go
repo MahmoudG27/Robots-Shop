@@ -1,13 +1,20 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
+	"os/signal"
 	"strconv"
+	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -19,14 +26,21 @@ type HealthResponse struct {
 	Status string `json:"status"`
 }
 
-const Service = "dispatch"
+const (
+	Service    = "dispatch"
+	exchange   = "robot-shop"
+	queueName  = "orders"
+	routingKey = "orders"
+
+	// Max unacknowledged messages in flight; also bounds concurrent goroutines.
+	prefetch = 20
+)
 
 var (
-	amqpUri          string
-	rabbitChan       *amqp.Channel
-	rabbitCloseError chan *amqp.Error
-	rabbitReady      chan bool
-	errorPercent     int
+	errorPercent int
+
+	// true only while a consumer is attached to the orders queue
+	consuming atomic.Bool
 
 	ordersProcessed = prometheus.NewCounter(
 		prometheus.CounterOpts{
@@ -35,10 +49,11 @@ var (
 		},
 	)
 
+	// Failures here are simulated via DISPATCH_ERROR_PERCENT.
 	orderProcessingErrors = prometheus.NewCounter(
 		prometheus.CounterOpts{
 			Name: "dispatch_orders_errors_total",
-			Help: "Total number of orders failed to process",
+			Help: "Total number of orders failed to process (simulated via DISPATCH_ERROR_PERCENT)",
 		},
 	)
 )
@@ -48,69 +63,118 @@ func init() {
 	prometheus.MustRegister(orderProcessingErrors)
 }
 
-func connectToRabbitMQ(uri string) *amqp.Connection {
+// connectToRabbitMQ retries until connected or ctx is cancelled.
+func connectToRabbitMQ(ctx context.Context, uri string) (*amqp.Connection, error) {
 	for {
 		conn, err := amqp.Dial(uri)
 		if err == nil {
-			return conn
+			return conn, nil
 		}
-		log.Println("RabbitMQ connection failed, retrying...")
-		time.Sleep(2 * time.Second)
+		log.Printf("RabbitMQ connection failed, retrying: %v", err)
+
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
 	}
 }
 
-func rabbitConnector(uri string) {
-	for range rabbitCloseError {
+// setupChannel opens a channel and declares the exchange, queue and binding.
+func setupChannel(conn *amqp.Connection) (*amqp.Channel, error) {
+	ch, err := conn.Channel()
+	if err != nil {
+		return nil, fmt.Errorf("channel: %w", err)
+	}
 
-		log.Printf("Connecting to RabbitMQ: %s\n", uri)
+	if err := ch.ExchangeDeclare(exchange, "direct", true, false, false, false, nil); err != nil {
+		ch.Close()
+		return nil, fmt.Errorf("exchange declare: %w", err)
+	}
 
-		conn := connectToRabbitMQ(uri)
-		rabbitCloseError = make(chan *amqp.Error)
-		conn.NotifyClose(rabbitCloseError)
+	queue, err := ch.QueueDeclare(queueName, true, false, false, false, nil)
+	if err != nil {
+		ch.Close()
+		return nil, fmt.Errorf("queue declare: %w", err)
+	}
 
-		var err error
-		rabbitChan, err = conn.Channel()
-		if err != nil {
-			log.Fatalf("Failed to create channel: %v", err)
+	if err := ch.QueueBind(queue.Name, routingKey, exchange, false, nil); err != nil {
+		ch.Close()
+		return nil, fmt.Errorf("queue bind: %w", err)
+	}
+
+	if err := ch.Qos(prefetch, 0, false); err != nil {
+		ch.Close()
+		return nil, fmt.Errorf("qos: %w", err)
+	}
+
+	return ch, nil
+}
+
+// consumeOnce connects and consumes until the connection drops or ctx is
+// cancelled. The deliveries channel is closed by the client library when the
+// underlying channel or connection closes, which ends the loop.
+func consumeOnce(ctx context.Context, uri string) {
+	log.Printf("Connecting to RabbitMQ")
+	conn, err := connectToRabbitMQ(ctx, uri)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+
+	ch, err := setupChannel(conn)
+	if err != nil {
+		log.Printf("RabbitMQ setup failed: %v", err)
+		return
+	}
+	defer ch.Close()
+
+	// manual ack: a message is only removed once processing finished, so
+	// orders in flight are redelivered if the pod dies
+	msgs, err := ch.Consume(queueName, "", false, false, false, false, nil)
+	if err != nil {
+		log.Printf("Consume error: %v", err)
+		return
+	}
+
+	log.Println("Connected to RabbitMQ, consuming orders")
+	consuming.Store(true)
+	defer consuming.Store(false)
+
+	var inflight sync.WaitGroup
+	defer inflight.Wait()
+
+	for {
+		select {
+		case <-ctx.Done():
+			log.Println("Shutdown requested, waiting for in-flight orders")
+			return
+		case msg, ok := <-msgs:
+			if !ok {
+				log.Println("RabbitMQ delivery channel closed, reconnecting")
+				return
+			}
+			inflight.Add(1)
+			go func(d amqp.Delivery) {
+				defer inflight.Done()
+				processOrder(getOrderId(d.Body))
+				// simulated failures are acked too: requeueing them would loop forever
+				if err := d.Ack(false); err != nil {
+					log.Printf("Ack failed: %v", err)
+				}
+			}(msg)
 		}
+	}
+}
 
-		err = rabbitChan.ExchangeDeclare(
-			"robot-shop",
-			"direct",
-			true,
-			false,
-			false,
-			false,
-			nil,
-		)
-		if err != nil {
-			log.Fatalf("Exchange error: %v", err)
+func consumeForever(ctx context.Context, uri string) {
+	for ctx.Err() == nil {
+		consumeOnce(ctx, uri)
+
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
 		}
-
-		queue, err := rabbitChan.QueueDeclare(
-			"orders",
-			true,
-			false,
-			false,
-			false,
-			nil,
-		)
-		if err != nil {
-			log.Fatalf("Queue error: %v", err)
-		}
-
-		err = rabbitChan.QueueBind(
-			queue.Name,
-			"orders",
-			"robot-shop",
-			false,
-			nil,
-		)
-		if err != nil {
-			log.Fatalf("Bind error: %v", err)
-		}
-
-		rabbitReady <- true
 	}
 }
 
@@ -148,20 +212,33 @@ func liveHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func readyHandler(w http.ResponseWriter, r *http.Request) {
+	if !consuming.Load() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		json.NewEncoder(w).Encode(HealthResponse{Status: "not consuming"})
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(HealthResponse{Status: "ready"})
 }
 
-func main() {
-
-	rand.Seed(time.Now().UnixNano())
-
-	amqpHost := os.Getenv("AMQP_HOST")
-	if amqpHost == "" {
-		amqpHost = "rabbitmq"
+func getenvDefault(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
 	}
+	return def
+}
 
-	amqpUri = fmt.Sprintf("amqp://guest:guest@%s:5672/", amqpHost)
+func main() {
+	amqpHost := getenvDefault("AMQP_HOST", "rabbitmq")
+
+	// Same variables as the payment service; url.URL escapes special
+	// characters in the password (e.g. '@', '!').
+	amqpUri := (&url.URL{
+		Scheme: "amqp",
+		User:   url.UserPassword(getenvDefault("RABBITMQ_USER", "guest"), getenvDefault("RABBITMQ_PASS", "guest")),
+		Host:   amqpHost + ":5672",
+		Path:   "/",
+	}).String()
 
 	if ep := os.Getenv("DISPATCH_ERROR_PERCENT"); ep != "" {
 		if v, err := strconv.Atoi(ep); err == nil {
@@ -177,54 +254,34 @@ func main() {
 
 	log.Printf("Dispatch error percent: %d", errorPercent)
 
-	rabbitCloseError = make(chan *amqp.Error)
-	rabbitReady = make(chan bool)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	go rabbitConnector(amqpUri)
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.Handler())
+	mux.HandleFunc("/health/live", liveHandler)
+	mux.HandleFunc("/health/ready", readyHandler)
 
-	// force first connection
-	rabbitCloseError <- amqp.ErrClosed
+	srv := &http.Server{
+		Addr:              ":8080",
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 
 	go func() {
-		mux := http.NewServeMux()
-
-		// metrics
-		mux.Handle("/metrics", promhttp.Handler())
-
-		// health
-		mux.HandleFunc("/health/live", liveHandler)
-		mux.HandleFunc("/health/ready", readyHandler)
-
 		log.Println("HTTP server on :8080")
-		log.Fatal(http.ListenAndServe(":8080", mux))
-	}()
-
-	// consumer
-	go func() {
-		for range rabbitReady {
-
-			msgs, err := rabbitChan.Consume(
-				"orders",
-				"",
-				true,
-				false,
-				false,
-				false,
-				nil,
-			)
-
-			if err != nil {
-				log.Printf("Consume error: %v", err)
-				continue
-			}
-
-			for msg := range msgs {
-				orderID := getOrderId(msg.Body)
-				go processOrder(orderID)
-			}
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
 		}
 	}()
 
 	log.Println("Dispatch service running...")
-	select {}
+	consumeForever(ctx, amqpUri) // returns after SIGTERM once in-flight orders are acked
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("HTTP shutdown: %v", err)
+	}
+	log.Println("Dispatch stopped")
 }

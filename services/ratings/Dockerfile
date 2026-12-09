@@ -1,4 +1,4 @@
-FROM php:7.4-apache
+FROM php:8.3-apache
 
 # System deps + PHP extensions
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -16,23 +16,33 @@ RUN echo "opcache.enable=1" >> /usr/local/etc/php/conf.d/opcache.ini \
  && echo "opcache.max_accelerated_files=10000" >> /usr/local/etc/php/conf.d/opcache.ini \
  && echo "opcache.validate_timestamps=0" >> /usr/local/etc/php/conf.d/opcache.ini
 
-# Apache modules
+# Apache modules + mod_status config (server-status, local access only)
 RUN a2enmod rewrite status headers
+COPY status.conf /etc/apache2/conf-available/robotshop-status.conf
+RUN a2enconf robotshop-status
 
 ENV APP_ENV=prod
 
+# Serve only public/ so vendor/, src/ and var/ are not reachable over HTTP
+ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
+RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
+ && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
+
 WORKDIR /var/www/html
 
-# Copy app
-COPY html/ /var/www/html
-
-# Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-RUN composer install --no-dev --optimize-autoloader --no-interaction
 
-# Permissions (Symfony safe default)
-RUN rm -rf /var/www/var/* \
- && chown -R www-data:www-data /var/www \
- && chmod -R 755 /var/www
+# Dependencies first so this layer is cached when only app code changes
+COPY html/composer.json ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction
+
+# App code
+COPY html/ ./
+RUN composer dump-autoload --no-dev --optimize
+
+# Code stays root-owned (read-only for Apache); only Symfony's var/ is writable
+RUN rm -rf var/cache/* var/log/* \
+ && mkdir -p var/cache var/log \
+ && chown -R www-data:www-data var
 
 EXPOSE 80

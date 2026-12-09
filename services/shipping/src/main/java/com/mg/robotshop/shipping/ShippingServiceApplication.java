@@ -6,10 +6,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
-import org.springframework.retry.annotation.EnableRetry;
 
 @SpringBootApplication
-@EnableRetry
 public class ShippingServiceApplication {
 
     public static void main(String[] args) {
@@ -17,15 +15,16 @@ public class ShippingServiceApplication {
     }
 
     @Bean
-    public BeanPostProcessor dataSourceWrapper() {
+    public static BeanPostProcessor dataSourceWrapper() {
         return new DataSourcePostProcessor();
     }
 
     private static class DataSourcePostProcessor implements BeanPostProcessor {
 
+        // After initialization, so the pool is fully configured before wrapping.
         @Override
-        public Object postProcessBeforeInitialization(Object bean, String name) {
-            if (bean instanceof DataSource) {
+        public Object postProcessAfterInitialization(Object bean, String name) {
+            if (bean instanceof DataSource && !(bean instanceof RetryableDataSource)) {
                 return new RetryableDataSource((DataSource) bean);
             }
             return bean;

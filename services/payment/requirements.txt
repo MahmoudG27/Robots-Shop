@@ -1,5 +1,6 @@
-uwsgi
-Flask
-requests
-pika
-prometheus_client
+# Bounded ranges: reproducible enough without exact pins we can't verify here.
+uwsgi>=2.0.23,<2.1
+Flask>=3.0,<4
+requests>=2.32,<3
+pika>=1.3,<2
+prometheus_client>=0.20,<1

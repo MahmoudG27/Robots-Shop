@@ -1,18 +1,21 @@
 'use strict';
 
 const express = require('express');
-const bodyParser = require('body-parser');
 const pino = require('pino');
-const expressPino = require('express-pino-logger');
+const pinoHttp = require('pino-http');
 const redis = require('redis');
 const { MongoClient } = require('mongodb');
 const client = require('prom-client');
+const crypto = require('crypto');
+const { promisify } = require('util');
+
+const scryptAsync = promisify(crypto.scrypt);
 
 /* =========================
    Logger
 ========================= */
 const logger = pino({ level: 'info' });
-const expLogger = expressPino({ logger });
+const expLogger = pinoHttp({ logger });
 
 /* =========================
    Prometheus
@@ -39,35 +42,30 @@ const httpRequestDuration = new client.Histogram({
 const app = express();
 app.use(expLogger);
 
-app.use(bodyParser.urlencoded({ extended: true }));
-app.use(bodyParser.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
 
-// ---------- Security headers ----------
-app.use((req, res, next) => {
-  res.set('Timing-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Origin', '*');
-  next();
-});
+// No CORS headers: the browser reaches this API same-origin through web nginx.
 
 // ---------- Metrics ----------
+// Label by the matched route pattern (/product/:sku), never the raw path —
+// raw paths contain ids/search text and would explode label cardinality.
+function routeLabel(req) {
+  return req.route ? (req.baseUrl || '') + req.route.path : 'unmatched';
+}
+
 app.use((req, res, next) => {
-  const end = httpRequestDuration.startTimer({
-    service: 'user',
-    method: req.method,
-    route: req.path
-  });
+  const end = httpRequestDuration.startTimer();
 
   res.on('finish', () => {
-    httpRequestsTotal.inc({
+    const labels = {
       service: 'user',
       method: req.method,
-      route: req.path,
+      route: routeLabel(req),
       status: res.statusCode
-    });
-
-    end({
-      status: res.statusCode
-    });
+    };
+    httpRequestsTotal.inc(labels);
+    end(labels);
   });
 
   next();
@@ -84,11 +82,24 @@ let redisReady = false;
 
 redisClient.on('error', (err) => logger.error(err, 'Redis error'));
 
+redisClient.on('ready', () => {
+  redisReady = true;
+  logger.info('Redis connected');
+});
+
+redisClient.on('end', () => {
+  redisReady = false;
+  logger.warn('Redis disconnected');
+});
+
+redisClient.on('reconnecting', () => {
+  redisReady = false;
+  logger.info('Redis reconnecting...');
+});
+
 (async () => {
   try {
     await redisClient.connect();
-    redisReady = true;
-    logger.info('Redis connected');
   } catch (err) {
     logger.error(err, 'Redis connection failed');
   }
@@ -114,6 +125,12 @@ async function connectMongo() {
     db = mongoClient.db('users');
     usersCollection = db.collection('users');
     ordersCollection = db.collection('orders');
+
+    // register relies on this to reject duplicate names atomically
+    await usersCollection.createIndex(
+      { name: 1 },
+      { unique: true, name: 'user_unique_index' }
+    );
 
     mongoConnected = true;
     mongoReady = true;
@@ -192,25 +209,73 @@ app.get('/check/:id', async (req, res) => {
     return user ? res.send('OK') : res.status(404).send('user not found');
   } catch (err) {
     logger.error(err);
-    res.status(500).send(err);
+    res.status(500).send('internal error');
   }
 });
+
+// ---------- Password hashing (scrypt, built into Node) ----------
+// Stored format: scrypt$<salt hex>$<hash hex>
+const SCRYPT_KEYLEN = 64;
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = await scryptAsync(password, salt, SCRYPT_KEYLEN);
+  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+async function verifyPassword(password, stored) {
+  if (typeof stored !== 'string') return false;
+
+  if (!stored.startsWith('scrypt$')) {
+    // legacy plaintext record (e.g. seed data) - compare in constant time
+    const a = Buffer.from(password);
+    const b = Buffer.from(stored);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  const [, saltHex, hashHex] = stored.split('$');
+  const expected = Buffer.from(hashHex, 'hex');
+  const actual = await scryptAsync(password, Buffer.from(saltHex, 'hex'), expected.length);
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+function isNonEmptyString(v, max = 100) {
+  return typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+}
+
+// never send the password hash back to clients
+function publicUser(user) {
+  return { name: user.name, email: user.email };
+}
 
 // login
 app.post('/login', async (req, res) => {
   if (!mongoReady) return res.status(500).send('database not available');
 
+  const { name, password } = req.body || {};
+  if (!isNonEmptyString(name) || !isNonEmptyString(password, 200)) {
+    return res.status(400).send('name and password are required');
+  }
+
   try {
-    const user = await usersCollection.findOne({ name: req.body.name });
+    const user = await usersCollection.findOne({ name });
 
-    if (!user) return res.status(404).send('name not found');
+    if (!user || !(await verifyPassword(password, user.password))) {
+      return res.status(401).send('incorrect name or password');
+    }
 
-    return user.password === req.body.password
-      ? res.json(user)
-      : res.status(401).send('incorrect password');
+    // upgrade legacy plaintext passwords on successful login
+    if (!String(user.password).startsWith('scrypt$')) {
+      await usersCollection.updateOne(
+        { _id: user._id },
+        { $set: { password: await hashPassword(password) } }
+      );
+    }
+
+    return res.json(publicUser(user));
   } catch (err) {
     logger.error(err);
-    res.status(500).send(err);
+    res.status(500).send('login failed');
   }
 });
 
@@ -218,16 +283,65 @@ app.post('/login', async (req, res) => {
 app.post('/register', async (req, res) => {
   if (!mongoReady) return res.status(500).send('database not available');
 
+  const { name, email, password } = req.body || {};
+  if (!isNonEmptyString(name) || !isNonEmptyString(email, 200) || !isNonEmptyString(password, 200)) {
+    return res.status(400).send('name, email and password are required');
+  }
+
   try {
-    const exists = await usersCollection.findOne({ name: req.body.name });
+    // only whitelisted fields are stored; the unique index on name guards races
+    await usersCollection.insertOne({
+      name: name.trim(),
+      email: email.trim(),
+      password: await hashPassword(password)
+    });
+    res.send('OK');
+  } catch (err) {
+    if (err && err.code === 11000) {
+      return res.status(400).send('name already exists');
+    }
+    logger.error(err);
+    res.status(500).send('registration failed');
+  }
+});
 
-    if (exists) return res.status(400).send('name already exists');
+// record an order in the user's history (called by payment)
+app.post('/order/:id', async (req, res) => {
+  if (!mongoReady) return res.status(500).send('database not available');
 
-    await usersCollection.insertOne(req.body);
+  if (!req.body || typeof req.body.orderid !== 'string') {
+    return res.status(400).send('orderid is required');
+  }
+
+  try {
+    const user = await usersCollection.findOne({ name: req.params.id });
+    if (!user) return res.status(404).send('user not found');
+
+    await ordersCollection.updateOne(
+      { name: req.params.id },
+      { $push: { history: req.body } },
+      { upsert: true }
+    );
     res.send('OK');
   } catch (err) {
     logger.error(err);
-    res.status(500).send(err);
+    res.status(500).send('failed to save order');
+  }
+});
+
+// order history for a user
+app.get('/history/:id', async (req, res) => {
+  if (!mongoReady) return res.status(500).send('database not available');
+
+  try {
+    const doc = await ordersCollection.findOne(
+      { name: req.params.id },
+      { projection: { _id: 0 } }
+    );
+    res.json(doc || { name: req.params.id, history: [] });
+  } catch (err) {
+    logger.error(err);
+    res.status(500).send('failed to load history');
   }
 });
 
@@ -243,30 +357,28 @@ const server = app.listen(port, () => {
 /* =========================
    Graceful shutdown
 ========================= */
-process.on('SIGTERM', async () => {
-  logger.info('SIGTERM received');
+let shuttingDown = false;
 
-  try {
-    if (mongoClient) await mongoClient.close();
-    if (redisClient) await redisClient.quit();
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`${signal} received, shutting down...`);
 
-    server.close(() => process.exit(0));
-  } catch (err) {
-    logger.error(err);
-    process.exit(1);
-  }
-});
+  // force exit if in-flight requests do not finish in time
+  setTimeout(() => process.exit(1), 10000).unref();
 
-process.on('SIGINT', async () => {
-  logger.info('SIGINT received');
+  // stop accepting connections, let in-flight requests finish, then close clients
+  server.close(async () => {
+    try {
+      await mongoClient.close();
+      if (redisClient.isOpen) await redisClient.quit();
+      process.exit(0);
+    } catch (err) {
+      logger.error(err);
+      process.exit(1);
+    }
+  });
+}
 
-  try {
-    if (mongoClient) await mongoClient.close();
-    if (redisClient) await redisClient.quit();
-
-    server.close(() => process.exit(0));
-  } catch (err) {
-    logger.error(err);
-    process.exit(1);
-  }
-});
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

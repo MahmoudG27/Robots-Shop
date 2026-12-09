@@ -5,29 +5,26 @@ declare(strict_types=1);
 namespace MG\RobotShop\Ratings;
 
 use MG\RobotShop\Ratings\Controller\HealthController;
+use MG\RobotShop\Ratings\Controller\MetricsController;
 use MG\RobotShop\Ratings\Controller\RatingsApiController;
 use MG\RobotShop\Ratings\Service\CatalogueService;
 use MG\RobotShop\Ratings\Service\HealthCheckService;
 use MG\RobotShop\Ratings\Service\RatingsService;
-use MG\RobotShop\Ratings\Controller\MetricsController;
-use Monolog\Formatter\LineFormatter;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Bundle\MonologBundle\MonologBundle;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
-use Symfony\Component\HttpKernel\KernelEvents;
-use Symfony\Component\Routing\RouteCollectionBuilder;
+use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 
-class Kernel extends BaseKernel implements EventSubscriberInterface
+// No CORS headers: the browser reaches this API same-origin through web nginx.
+class Kernel extends BaseKernel
 {
     use MicroKernelTrait;
 
-    public function registerBundles()
+    public function registerBundles(): iterable
     {
         return [
             new FrameworkBundle(),
@@ -35,30 +32,15 @@ class Kernel extends BaseKernel implements EventSubscriberInterface
         ];
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public static function getSubscribedEvents()
-    {
-        return [
-            KernelEvents::RESPONSE => 'corsResponseFilter',
-        ];
-    }
-
-    public function corsResponseFilter(ResponseEvent $event)
-    {
-        $response = $event->getResponse();
-
-        $response->headers->add([
-            'Access-Control-Allow-Origin' => '*',
-            'Access-Control-Allow-Methods' => '*',
-        ]);
-    }
-
     protected function configureContainer(ContainerBuilder $c, LoaderInterface $loader): void
     {
+        // Not committed to git: taken from the environment, otherwise a random
+        // per-container value (nothing here needs it to be stable).
         $c->loadFromExtension('framework', [
-            'secret' => 'S0ME_SECRET',
+            'secret' => getenv('APP_SECRET') ?: bin2hex(random_bytes(32)),
+            // explicit values for options whose defaults change in Symfony 6
+            'http_method_override' => false,
+            'router' => ['utf8' => true],
         ]);
 
         $c->loadFromExtension('monolog', [
@@ -91,7 +73,6 @@ class Kernel extends BaseKernel implements EventSubscriberInterface
         $c->setParameter('catalogueUrl', getenv('CATALOGUE_URL') ?: 'http://catalogue:8080');
         $c->setParameter('logger.name', 'RatingsAPI');
 
-
         $c->register(Database::class)
             ->addArgument($c->getParameter('pdo_dsn'))
             ->addArgument($c->getParameter('pdo_user'))
@@ -105,7 +86,7 @@ class Kernel extends BaseKernel implements EventSubscriberInterface
             ->setAutowired(true);
 
         $c->register(HealthCheckService::class)
-            ->addArgument(new Reference('database.connection'))
+            ->addArgument(new Reference(Database::class))
             ->addMethodCall('setLogger', [new Reference('logger')])
             ->setAutowired(true);
 
@@ -127,14 +108,14 @@ class Kernel extends BaseKernel implements EventSubscriberInterface
             ->addMethodCall('setLogger', [new Reference('logger')])
             ->addTag('controller.service_arguments')
             ->setAutowired(true);
-        
+
         $c->register(MetricsController::class)
             ->addTag('controller.service_arguments')
             ->setAutowired(true);
     }
 
-    protected function configureRoutes(RouteCollectionBuilder $routes)
+    protected function configureRoutes(RoutingConfigurator $routes): void
     {
-        $routes->import(__DIR__.'/Controller/', '/', 'annotation');
+        $routes->import(__DIR__.'/Controller/', 'annotation');
     }
 }

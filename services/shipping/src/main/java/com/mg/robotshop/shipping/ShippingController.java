@@ -7,10 +7,14 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @RestController
 public class ShippingController {
@@ -18,13 +22,13 @@ public class ShippingController {
     private static final Logger logger =
             LoggerFactory.getLogger(ShippingController.class);
 
-    // Inject from Kubernetes env
-    @Value("${CART_ENDPOINT:cart}")
-    private String cartEndpoint;
+    // Origin used for distance calculation (Cairo)
+    private static final double ORIGIN_LAT = 30.0444;
+    private static final double ORIGIN_LON = 31.2357;
 
-    private String buildCartUrl(String id) {
-        return "http://" + cartEndpoint + ":8080/shipping/";
-    }
+    // /memory and /free let anyone exhaust the heap; off unless explicitly enabled
+    @Value("${CHAOS_ENDPOINTS_ENABLED:false}")
+    private boolean chaosEndpointsEnabled;
 
     private static final List<byte[]> bytesGlobal =
             Collections.synchronizedList(new ArrayList<>());
@@ -35,9 +39,22 @@ public class ShippingController {
     @Autowired
     private CodeRepository codeRepo;
 
-    // ---------------- Memory test ----------------
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private CartHelper cartHelper;
+
+    // ---------------- Memory test (chaos) ----------------
+    private void requireChaosEnabled() {
+        if (!chaosEndpointsEnabled) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
     @GetMapping("/memory")
     public int memory() {
+        requireChaosEnabled();
         byte[] bytes = new byte[25 * 1024 * 1024];
         Arrays.fill(bytes, (byte) 8);
         bytesGlobal.add(bytes);
@@ -46,6 +63,7 @@ public class ShippingController {
 
     @GetMapping("/free")
     public int free() {
+        requireChaosEnabled();
         bytesGlobal.clear();
         return bytesGlobal.size();
     }
@@ -77,48 +95,60 @@ public class ShippingController {
             );
         }
 
-        List<City> cities = cityRepo.match(code, text);
-        return cities.size() > 10 ? cities.subList(0, 10) : cities;
+        return cityRepo.match(code, text, PageRequest.of(0, 10));
     }
 
     // ---------------- Shipping calculation ----------------
-    @GetMapping("/calc/{id}")
-    public Ship calc(@PathVariable long id) {
+    private Ship calculate(long cityId) {
+        City city = cityRepo.findById(cityId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "city not found"
+                ));
 
-        City city = cityRepo.findById(id)
-        .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "city not found"
-        ));
-
-        Calculator calc = new Calculator(city);
-        long distance = calc.getDistance(30.0444, 31.2357);
-
+        long distance = new Calculator(city).getDistance(ORIGIN_LAT, ORIGIN_LON);
         double cost = Math.rint(distance * 5) / 100.0;
 
-        return new Ship(distance, cost);
+        Code country = codeRepo.findFirstByCode(city.getCode());
+        String location = (country != null ? country.getName() + " " : "") + city.getName();
+
+        return new Ship(cityId, distance, cost, location);
+    }
+
+    @GetMapping("/calc/{id}")
+    public Ship calc(@PathVariable long id) {
+        return calculate(id);
     }
 
     // ---------------- Cart integration ----------------
+    // The client only tells us which city; cost is always recomputed here so a
+    // client cannot set its own shipping price.
     @PostMapping(
             value = "/confirm/{id}",
             consumes = "application/json",
             produces = "application/json"
     )
     public String confirm(@PathVariable String id,
-                          @RequestBody String body) {
+                          @RequestBody Map<String, Object> body) {
 
-        CartHelper helper = new CartHelper(buildCartUrl(id));
-
-        String cart = helper.addToCart(id, body);
-
-        if (cart == null || cart.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "cart not found"
-            );
+        long cityId;
+        try {
+            cityId = Long.parseLong(String.valueOf(body.get("cityId")));
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "cityId is required");
         }
 
-        return cart;
+        Ship ship = calculate(cityId);
+
+        String shipJson;
+        try {
+            shipJson = objectMapper.writeValueAsString(ship);
+        } catch (JsonProcessingException e) {
+            logger.error("Failed to serialise shipping", e);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+
+        // throws ResponseStatusException (404 / 502 / 503) on cart errors
+        return cartHelper.addToCart(id, shipJson);
     }
 }

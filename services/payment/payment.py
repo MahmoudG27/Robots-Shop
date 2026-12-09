@@ -1,3 +1,4 @@
+import atexit
 import os
 import sys
 import time
@@ -7,7 +8,10 @@ import json
 import requests
 import signal
 
-from flask import Flask, Response, request, jsonify
+from urllib.parse import quote
+
+from flask import Flask, Response, g, request, jsonify
+from werkzeug.exceptions import HTTPException
 
 from rabbitmq import Publisher
 
@@ -24,10 +28,9 @@ app.logger.setLevel(logging.INFO)
 # =========================
 CART = os.getenv('CART_HOST', 'cart')
 USER = os.getenv('USER_HOST', 'user')
+# Set to "none" to skip the external gateway call (e.g. under load testing,
+# so a load test does not send traffic to a real third-party site).
 PAYMENT_GATEWAY = os.getenv('PAYMENT_GATEWAY', 'https://paypal.com/')
-
-RABBITMQ_USER = os.getenv('RABBITMQ_USER', 'guest')
-RABBITMQ_PASS = os.getenv('RABBITMQ_PASS', 'guest')
 
 PAYMENT_DELAY_MS = int(os.getenv('PAYMENT_DELAY_MS', '0'))
 PORT = int(os.getenv("SHOP_PAYMENT_PORT", "8080"))
@@ -72,22 +75,28 @@ CART_VALUE = Histogram(
 # =========================
 @app.before_request
 def before_request():
-    request.start_time = time.time()
+    g.start_time = time.time()
+
+
+def endpoint_label():
+    # route pattern (/pay/<id>), never the raw path: raw paths contain user
+    # ids and would explode Prometheus label cardinality
+    return request.url_rule.rule if request.url_rule else 'unmatched'
 
 
 @app.after_request
 def after_request(response):
-    resp_time = time.time() - request.start_time
+    endpoint = endpoint_label()
 
     REQUEST_COUNT.labels(
         request.method,
-        request.path,
+        endpoint,
         response.status_code
     ).inc()
 
-    REQUEST_LATENCY.labels(
-        request.path
-    ).observe(resp_time)
+    start = g.get('start_time')
+    if start is not None:
+        REQUEST_LATENCY.labels(endpoint).observe(time.time() - start)
 
     return response
 
@@ -139,8 +148,11 @@ publisher = Publisher(app.logger)
 # =========================
 @app.errorhandler(Exception)
 def exception_handler(err):
-    app.logger.error(str(err))
-    return str(err), 500
+    # let Flask/werkzeug HTTP errors (404, 405, ...) keep their status
+    if isinstance(err, HTTPException):
+        return err
+    app.logger.exception(err)
+    return 'internal error', 500
 
 
 # =========================
@@ -176,18 +188,32 @@ def metrics():
 @app.route('/pay/<id>', methods=['POST'])
 def pay(id):
     app.logger.info(f'payment for {id}')
+    safe_id = quote(id, safe='')
 
-    cart = request.get_json()
-    app.logger.info(cart)
+    # Load the cart from the cart service. The request body is ignored: the
+    # client must not be able to choose its own items or total.
+    try:
+        req = http_get(f'http://{CART}:8080/cart/{safe_id}')
+    except Exception as err:
+        app.logger.error(f'cart lookup failed: {err}')
+        return 'cart service unavailable', 500
+
+    if req.status_code == 404:
+        return 'cart not found', 404
+    if req.status_code != 200:
+        app.logger.error(f'cart lookup returned {req.status_code}')
+        return 'cart service error', 500
+
+    cart = req.json()
 
     anonymous_user = True
 
     # check user exists
     try:
-        req = http_get(f'http://{USER}:8080/check/{id}')
+        req = http_get(f'http://{USER}:8080/check/{safe_id}')
     except Exception as err:
-        app.logger.error(err)
-        return str(err), 500
+        app.logger.error(f'user check failed: {err}')
+        return 'user service unavailable', 500
 
     if req.status_code == 200:
         anonymous_user = False
@@ -202,20 +228,16 @@ def pay(id):
         return 'cart not valid', 400
 
     # payment gateway call
-    try:
-        req = http_get(PAYMENT_GATEWAY)
-    except Exception as err:
-        app.logger.error(err)
-        return str(err), 500
+    if PAYMENT_GATEWAY.lower() != 'none':
+        try:
+            req = http_get(PAYMENT_GATEWAY)
+        except Exception as err:
+            app.logger.error(f'payment gateway failed: {err}')
+            return 'payment gateway unavailable', 500
 
-    if req.status_code != 200:
-        return 'payment error', req.status_code
-
-    # metrics
-    item_count = countItems(cart.get('items', []))
-    SOLD_COUNTER.inc(item_count)
-    UNITS_SOLD.observe(item_count)
-    CART_VALUE.observe(cart.get('total', 0))
+        if req.status_code != 200:
+            app.logger.error(f'payment gateway returned {req.status_code}')
+            return 'payment error', 502
 
     # order id
     orderid = str(uuid.uuid4())
@@ -226,27 +248,37 @@ def pay(id):
         'cart': cart
     })
 
+    # metrics (only once the order is actually queued)
+    item_count = countItems(cart.get('items', []))
+    SOLD_COUNTER.inc(item_count)
+    UNITS_SOLD.observe(item_count)
+    CART_VALUE.observe(cart.get('total', 0))
+
     # order history
     if not anonymous_user:
         try:
-            http_post(
-                f'http://{USER}:8080/order/{id}',
+            req = http_post(
+                f'http://{USER}:8080/order/{safe_id}',
                 data=json.dumps({'orderid': orderid, 'cart': cart}),
                 headers={'Content-Type': 'application/json'}
             )
         except Exception as err:
-            app.logger.error(err)
-            return str(err), 500
+            app.logger.error(f'order history failed: {err}')
+            return 'user service unavailable', 500
 
-    # delete cart
+        if req.status_code != 200:
+            app.logger.error(f'order history update failed: {req.status_code} {req.text}')
+            return 'order history error', 500
+
+    # delete cart. The order is already placed at this point, so a failure here
+    # must not be reported as a failed payment (the client might pay again);
+    # the leftover cart expires on its own in cart's Redis TTL.
     try:
-        req = http_delete(f'http://{CART}:8080/cart/{id}')
+        req = http_delete(f'http://{CART}:8080/cart/{safe_id}')
+        if req.status_code != 200:
+            app.logger.warning(f'cart delete returned {req.status_code} for order {orderid}')
     except Exception as err:
-        app.logger.error(err)
-        return str(err), 500
-
-    if req.status_code != 200:
-        return 'cart delete error', req.status_code
+        app.logger.warning(f'cart delete failed for order {orderid}: {err}')
 
     return jsonify({'orderid': orderid})
 
@@ -276,14 +308,28 @@ def countItems(items):
 # =========================
 # Graceful shutdown
 # =========================
-def shutdown_handler(signum, frame):
+# Under uWSGI the master owns signal handling (die-on-term in payment.ini), so
+# we only hook process exit. Signal handlers are installed only for the
+# `python payment.py` dev server.
+def close_publisher():
     app.logger.info("Shutting down payment service...")
     publisher.close()
-    sys.exit(0)
 
 
-signal.signal(signal.SIGTERM, shutdown_handler)
-signal.signal(signal.SIGINT, shutdown_handler)
+try:
+    import uwsgi  # noqa: F401  (only importable inside uWSGI)
+    RUNNING_UNDER_UWSGI = True
+except ImportError:
+    RUNNING_UNDER_UWSGI = False
+
+atexit.register(close_publisher)
+
+if not RUNNING_UNDER_UWSGI:
+    def shutdown_handler(signum, frame):
+        sys.exit(0)  # triggers atexit
+
+    signal.signal(signal.SIGTERM, shutdown_handler)
+    signal.signal(signal.SIGINT, shutdown_handler)
 
 
 # =========================

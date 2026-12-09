@@ -1,45 +1,62 @@
+// Kept in sync with infra/k8s/mongo/init-configMap.yaml and
+// infra/helm/templates/mongodb-init-configMap.yaml.
+
 // =============================
-// CATALOGUE DB
+// CATALOGUE DB (idempotent)
 // =============================
 db = db.getSiblingDB('catalogue');
 
-if (db.products.countDocuments() === 0) {
-  db.products.insertMany([
-    {
-      sku: "ABC123",
-      name: "Robot Arm",
-      price: 100,
-      instock: 10
-    },
-    {
-      sku: "XYZ789",
-      name: "Robot Head",
-      price: 50,
-      instock: 5
-    },
-    {
-      sku: "LMN456",
-      name: "Robot Wheel",
-      price: 25,
-      instock: 20
-    }
-  ]);
-  print("Catalogue seeded");
-} else {
-  print("Catalogue already initialized");
-}
+const products = [
+  {sku: 'Watson', name: 'Watson', description: 'Probably the smartest AI on the planet', price: 2001, instock: 2, categories: ['Artificial Intelligence']},
+  {sku: 'Ewooid', name: 'Ewooid', description: 'Fully sentient assistant', price: 200, instock: 0, categories: ['Artificial Intelligence']},
+  {sku: 'HPTD', name: 'High-Powered Travel Droid', description: 'Traveling to the far reaches of the Galaxy? You need this for protection. Comes in handy when you are lost in space', price: 1200, instock: 12, categories: ['Robot']},
+  {sku: 'UHJ', name: 'Ultimate Harvesting Juggernaut', description: 'Extraterrestrial vegetation harvester', price: 5000, instock: 10, categories: ['Robot']},
+  {sku: 'EPE', name: 'Extreme Probe Emulator', description: 'Versatile interface adapter for hacking into systems', price: 953, instock: 1, categories: ['Robot']},
+  {sku: 'EMM', name: 'Exceptional Medical Machine', description: 'Fully automatic surgery droid with exceptional bedside manner', price: 1024, instock: 1, categories: ['Robot']},
+  {sku: 'SHCE', name: 'Strategic Human Control Emulator', description: 'Diplomatic protocol assistant', price: 300, instock: 12, categories: ['Robot']},
+  {sku: 'RED', name: 'Responsive Enforcer Droid', description: 'Security detail, will gaurd anything', price: 700, instock: 5, categories: ['Robot']},
+  {sku: 'RMC', name: 'Robotic Mining Cyborg', description: 'Excellent tunneling capability to get those rare minerals', price: 42, instock: 48, categories: ['Robot']},
+  {sku: 'STAN-1', name: 'Stan', description: 'Observability guru', price: 67, instock: 1000, categories: ['Robot', 'Artificial Intelligence']},
+  {sku: 'CNA', name: 'Cybernated Neutralization Android', description: 'Is your spaceship a bit whiffy? This little fellow will bring a breath of fresh air', price: 1000, instock: 0, categories: ['Robot']}
+];
+
+products.forEach(p => {
+  db.products.updateOne(
+    { sku: p.sku },
+    { $setOnInsert: p },
+    { upsert: true }
+  );
+});
+
+// required by catalogue's /search ($text query)
+db.products.createIndex(
+  { name: 'text', description: 'text' },
+  { name: 'text_index' }
+);
+
+db.products.createIndex(
+  { sku: 1 },
+  { unique: true, name: 'sku_unique_index' }
+);
 
 // =============================
-// USER DB
+// USERS DB (idempotent)
 // =============================
-db = db.getSiblingDB('user');
+db = db.getSiblingDB('users');
 
-if (db.users.countDocuments() === 0) {
-  db.users.insertOne({
-    username: "user",
-    password: "password"
-  });
-  print("User seeded");
-} else {
-  print("User DB already initialized");
-}
+const users = [
+  {name: 'user', password: 'password', email: 'user@me.com'}
+];
+
+users.forEach(u => {
+  db.users.updateOne(
+    { name: u.name },
+    { $setOnInsert: u },
+    { upsert: true }
+  );
+});
+
+db.users.createIndex(
+  { name: 1 },
+  { unique: true, name: 'user_unique_index' }
+);

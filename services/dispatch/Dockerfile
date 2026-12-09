@@ -8,16 +8,22 @@ RUN go mod download
 
 COPY *.go ./
 
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dispatch .
+# TARGETOS/TARGETARCH are set by buildx, so multi-arch builds (e.g. arm64) work
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o dispatch .
 
 # Production image
 FROM scratch
 
 WORKDIR /app
 
-# HTTP port (NOT metrics only anymore)
-EXPOSE 8080
-
 COPY --from=builder /go/src/app/dispatch .
 
-CMD ["/app/dispatch"]
+# no shell/users in scratch: run as an arbitrary unprivileged uid
+USER 65532:65532
+
+EXPOSE 8080
+
+ENTRYPOINT ["/app/dispatch"]

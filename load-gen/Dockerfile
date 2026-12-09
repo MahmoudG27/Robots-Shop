@@ -1,20 +1,18 @@
-FROM python:3.9-slim
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /load
 
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    gcc \
-    libffi-dev \
-    libev-dev \
-    && rm -rf /var/lib/apt/lists/*
-
+# locust ships wheels for all its deps; no compiler needed
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY entrypoint.sh .
-COPY robot-shop.py .
-
+COPY entrypoint.sh robot-shop.py ./
 RUN chmod +x entrypoint.sh
 
-CMD ["./entrypoint.sh"]
+RUN useradd --system --uid 10001 --no-create-home loadgen
+USER 10001
+
+ENTRYPOINT ["./entrypoint.sh"]

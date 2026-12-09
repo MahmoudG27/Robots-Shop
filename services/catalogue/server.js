@@ -3,7 +3,7 @@
 const express = require('express');
 const { MongoClient } = require('mongodb');
 const pino = require('pino');
-const expressPino = require('express-pino-logger');
+const pinoHttp = require('pino-http');
 const promClient = require('prom-client');
 
 // ---------- Prometheus ----------
@@ -27,7 +27,7 @@ const httpRequestDuration = new promClient.Histogram({
 
 // ---------- Logger ----------
 const logger = pino({ level: 'info' });
-const expLogger = expressPino({ logger });
+const expLogger = pinoHttp({ logger });
 
 // ---------- App ----------
 const app = express();
@@ -35,32 +35,27 @@ app.use(expLogger);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// ---------- Security headers ----------
-app.use((req, res, next) => {
-  res.set('Timing-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Origin', '*');
-  next();
-});
+// No CORS headers: the browser reaches this API same-origin through web nginx.
 
 // ---------- metrics ----------
+// Label by the matched route pattern (/product/:sku), never the raw path —
+// raw paths contain ids/search text and would explode label cardinality.
+function routeLabel(req) {
+  return req.route ? (req.baseUrl || '') + req.route.path : 'unmatched';
+}
+
 app.use((req, res, next) => {
-  const end = httpRequestDuration.startTimer({
-    service: 'catalogue',
-    method: req.method,
-    route: req.path
-  });
+  const end = httpRequestDuration.startTimer();
 
   res.on('finish', () => {
-    httpRequestsTotal.inc({
+    const labels = {
       service: 'catalogue',
       method: req.method,
-      route: req.path,
+      route: routeLabel(req),
       status: res.statusCode
-    });
-
-    end({
-      status: res.statusCode
-    });
+    };
+    httpRequestsTotal.inc(labels);
+    end(labels);
   });
 
   next();
@@ -85,6 +80,17 @@ async function mongoLoop() {
     const db = client.db('catalogue');
     collection = db.collection('products');
 
+    // /search uses $text, which fails without a text index. Same name and
+    // spec as the seed scripts, so this is a no-op when the index exists.
+    try {
+      await collection.createIndex(
+        { name: 'text', description: 'text' },
+        { name: 'text_index' }
+      );
+    } catch (err) {
+      logger.warn(err, 'could not ensure text index; /search may fail');
+    }
+
     mongoConnected = true;
     mongoReady = true;
 
@@ -92,6 +98,11 @@ async function mongoLoop() {
   } catch (err) {
     mongoConnected = false;
     mongoReady = false;
+
+    // release sockets/timers of the failed client before creating a new one
+    if (client) {
+      client.close().catch(() => {});
+    }
 
     logger.error(err, 'MongoDB connection failed, retrying...');
     setTimeout(mongoLoop, 2000);
@@ -146,7 +157,7 @@ app.get('/products', async (req, res) => {
     res.json(products);
   } catch (err) {
     logger.error(err);
-    res.status(500).send(err);
+    res.status(500).send('internal error');
   }
 });
 
@@ -169,7 +180,7 @@ app.get('/product/:sku', async (req, res) => {
       res.json(product);
     } catch (err) {
       logger.error(err);
-      res.status(500).send(err);
+      res.status(500).send('internal error');
     }
   }, delay);
 });
@@ -189,7 +200,7 @@ app.get('/products/:cat', async (req, res) => {
     res.json(products);
   } catch (err) {
     logger.error(err);
-    res.status(500).send(err);
+    res.status(500).send('internal error');
   }
 });
 
@@ -204,7 +215,7 @@ app.get('/categories', async (req, res) => {
     res.json(categories);
   } catch (err) {
     logger.error(err);
-    res.status(500).send(err);
+    res.status(500).send('internal error');
   }
 });
 
@@ -222,38 +233,39 @@ app.get('/search/:text', async (req, res) => {
     res.json(hits);
   } catch (err) {
     logger.error(err);
-    res.status(500).send(err);
+    res.status(500).send('internal error');
   }
 });
 
 // ---------- Start server ----------
 const port = process.env.CATALOGUE_SERVER_PORT || 8080;
 
-app.listen(port, () => {
+const server = app.listen(port, () => {
   logger.info(`Catalogue service started on port ${port}`);
 });
 
 // ---------- Graceful shutdown ----------
-process.on('SIGTERM', async () => {
-  logger.info('SIGTERM received, shutting down...');
+let shuttingDown = false;
 
-  try {
-    if (client) await client.close();
-    process.exit(0);
-  } catch (err) {
-    logger.error(err);
-    process.exit(1);
-  }
-});
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`${signal} received, shutting down...`);
 
-process.on('SIGINT', async () => {
-  logger.info('SIGINT received, shutting down...');
+  // force exit if in-flight requests do not finish in time
+  setTimeout(() => process.exit(1), 10000).unref();
 
-  try {
-    if (client) await client.close();
-    process.exit(0);
-  } catch (err) {
-    logger.error(err);
-    process.exit(1);
-  }
-});
+  // stop accepting connections, let in-flight requests finish, then close DB
+  server.close(async () => {
+    try {
+      if (client) await client.close();
+      process.exit(0);
+    } catch (err) {
+      logger.error(err);
+      process.exit(1);
+    }
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

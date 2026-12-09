@@ -87,7 +87,8 @@ services:
       DB_NAME: cities
       DB_USER: shipping
       DB_PASSWORD: shipping123
-      CART_ENDPOINT: http://cart:8080
+      # hostname only: shipping builds http://<CART_ENDPOINT>:8080/...
+      CART_ENDPOINT: cart
     depends_on:
       - mysql
       - cart

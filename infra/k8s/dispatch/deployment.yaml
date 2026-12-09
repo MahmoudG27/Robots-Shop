@@ -29,6 +29,18 @@ spec:
             - name: DISPATCH_ERROR_PERCENT
               value: "0"
 
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-secret
+                  key: RABBITMQ_DEFAULT_USER
+
+            - name: RABBITMQ_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-secret
+                  key: RABBITMQ_DEFAULT_PASS
+
           resources:
             requests:
               cpu: 100m
@@ -39,14 +51,14 @@ spec:
 
           readinessProbe:
             httpGet:
-              path: /metrics
+              path: /health/ready
               port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
 
           livenessProbe:
             httpGet:
-              path: /metrics
+              path: /health/live
               port: 8080
             initialDelaySeconds: 20
             periodSeconds: 20
