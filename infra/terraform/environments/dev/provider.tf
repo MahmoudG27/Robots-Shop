@@ -21,10 +21,4 @@ terraform {
 
 provider "azurerm" {
   features {}
-
-  subscription_id = var.subscription_id
-
-  # Storage account has shared_access_key_enabled = false,
-  # so the provider must use Entra ID (not access keys) for data-plane calls
-  storage_use_azuread = true
 }
