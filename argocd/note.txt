@@ -8,7 +8,6 @@ kubectl create secret generic grafana-admin-secret \
 
 
 # If you need it as a file.
-
 ```
 apiVersion: v1
 kind: Secret
