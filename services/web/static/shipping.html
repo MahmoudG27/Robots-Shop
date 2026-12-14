@@ -1,22 +1,47 @@
-<!-- shipping template -->
-<div>
-    <h3>Shipping information</h3>
-    <div>
-        Select country <select ng-change="countryChanged();" ng-model="data.selectedCountry" ng-options="opt.name for opt in data.countries track by opt.code"></select>
-    </div>
-    <div>
-        Enter location <input id="location" type="text" size="20" ng-model="data.selectedLocation" ng-disabled="data.disableCity"/>
-    </div>
-    <div>
-        <button ng-click="calcShipping()" ng-disabled="!data.selectedLocation">Calculate</button>
-    </div>
-    <!-- add in shipping distance and cost -->
-    <div ng-if="data.shipping">
-        <div>Distance {{ data.shipping.distance }}km</div>
-        <div>Cost &euro;{{ data.shipping.cost.toFixed(2) }}</div>
-        <div>
-            <button ng-click="confirmShipping();">Confirm</button>
-        </div>
-    </div>
+<!-- shipping -->
+<div class="steps">
+    <span class="step done"><span class="dot">&#10003;</span>Cart</span>
+    <span class="step-sep"></span>
+    <span class="step active"><span class="dot">2</span>Shipping</span>
+    <span class="step-sep"></span>
+    <span class="step"><span class="dot">3</span>Payment</span>
 </div>
 
+<div class="checkout">
+    <div class="card">
+        <div class="card-title"><h2>Where should we ship?</h2></div>
+
+        <div class="field">
+            <label for="country">Country</label>
+            <select id="country" ng-change="countryChanged();" ng-model="data.selectedCountry" ng-options="opt.name for opt in data.countries track by opt.code">
+                <option value="">Select a country</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="location">City</label>
+            <input id="location" type="text" autocomplete="off" placeholder="Start typing a city..." ng-model="data.selectedLocation" ng-disabled="data.disableCity"/>
+        </div>
+
+        <button class="btn btn-block" ng-click="calcShipping()" ng-disabled="!data.selectedLocation">Calculate shipping</button>
+    </div>
+
+    <aside class="card summary">
+        <h3>Shipping quote</h3>
+        <div ng-if="!data.shipping" class="muted">Choose a destination to see the distance and cost.</div>
+        <div ng-if="data.shipping">
+            <div class="shipping-quote">
+                <div class="stat">
+                    <div class="label">Distance</div>
+                    <div class="value">{{ data.shipping.distance }} km</div>
+                </div>
+                <div class="stat">
+                    <div class="label">Cost</div>
+                    <div class="value">&euro;{{ data.shipping.cost.toFixed(2) }}</div>
+                </div>
+            </div>
+            <div class="muted">To {{ data.shipping.location }}</div>
+            <button class="btn btn-primary btn-block btn-lg" ng-click="confirmShipping();">Continue to payment</button>
+        </div>
+    </aside>
+</div>

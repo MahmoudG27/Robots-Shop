@@ -1,26 +1,70 @@
-<!-- splash page -->
-<div class="splash">
-    <h3>Welcome to Stan's Robot Shop</h3>
-    <p>
-    Here you will find all of Stan's friends. Have a browse around and see who is here.
-    </p>
-    <p>
-    This is a simple example microservices ecommerce application.
-    It has been built using various technologies:
-    <ul>
-        <li>AngularJS (1.x)</li>
-        <li>Nginx</li>
-        <li>NodeJS</li>
-        <li>Java</li>
-        <li>Python</li>
-        <li>Golang</li>
-        <li>PHP (Apache)</li>
-        <li>MongoDB</li>
-        <li>Redis</li>
-        <li>MySQL</li>
-    </ul>
-    </p>
-    <p>
-    All the code is available on <a class="cont" href="https://github.com/MahmoudG27/Robots-Shop" target="_blank">Github</a>.
-    </p>
-</div>
+<!-- home page -->
+<section class="hero">
+    <div>
+        <span class="hero-eyebrow">New robots in stock</span>
+        <h1>Meet Stan's <span class="gradient-text">friends</span></h1>
+        <p>
+            Hand-picked droids, AIs and assistants for every mission &mdash; from deep-space
+            travel to the operating theatre. Browse the fleet and find your new companion.
+        </p>
+        <a class="btn btn-primary btn-lg" href="#catalogue" ng-click="scrollToCatalogue($event)">Shop the fleet</a>
+
+        <div class="tech-stack" title="Built as a cloud-native microservices demo">
+            <span class="chip">AngularJS</span>
+            <span class="chip">Nginx</span>
+            <span class="chip">Node.js</span>
+            <span class="chip">Java</span>
+            <span class="chip">Python</span>
+            <span class="chip">Go</span>
+            <span class="chip">PHP</span>
+            <span class="chip">MongoDB</span>
+            <span class="chip">Redis</span>
+            <span class="chip">MySQL</span>
+            <span class="chip">RabbitMQ</span>
+        </div>
+    </div>
+    <div class="hero-art">
+        <img src="/media/stan.png" alt="Stan the robot"/>
+    </div>
+</section>
+
+<section id="catalogue">
+    <div class="section-head">
+        <div>
+            <h2>The fleet</h2>
+            <span class="muted">{{ filtered().length }} robots</span>
+        </div>
+        <div class="filters">
+            <button class="chip" ng-class="{ active: !data.category }" ng-click="data.category = null">All</button>
+            <button class="chip" ng-repeat="cat in data.categories" ng-class="{ active: data.category === cat }" ng-click="data.category = cat">{{ cat }}</button>
+        </div>
+    </div>
+
+    <div class="grid" ng-if="!data.loaded">
+        <div class="skeleton" ng-repeat="n in [1, 2, 3, 4]"></div>
+    </div>
+
+    <div class="grid" ng-if="data.loaded">
+        <a class="product-card" ng-repeat="prod in filtered() track by prod.sku" href="product/{{ prod.sku }}">
+            <div class="media">
+                <span class="tag tag-out" ng-if="prod.instock == 0">Sold out</span>
+                <span class="tag tag-low" ng-if="prod.instock > 0 && prod.instock <= 2">Only {{ prod.instock }} left</span>
+                <img ng-src="/images/{{ prod.sku }}.png" alt="{{ prod.name }}" loading="lazy"/>
+            </div>
+            <div class="body">
+                <span class="name">{{ prod.name }}</span>
+                <span class="desc">{{ prod.description }}</span>
+                <div class="foot">
+                    <span class="price">&euro;{{ prod.price.toFixed(2) }}</span>
+                    <span class="stock-in" ng-if="prod.instock != 0">In stock</span>
+                    <span class="stock-out" ng-if="prod.instock == 0">Out of stock</span>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <div class="card empty-state" ng-if="data.loaded && data.error">
+        <h2>The catalogue is unavailable</h2>
+        <p>We couldn't reach the catalogue service. Please try again in a moment.</p>
+    </div>
+</section>

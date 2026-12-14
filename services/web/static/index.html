@@ -2,63 +2,64 @@
 <html lang="en">
 <head>
     <!--# include file="eum.html" -->
+    <meta charset="utf-8">
+    <!-- fixed base: templates and links resolve from / even on a deep link like /product/RED -->
+    <base href="/">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0f1a">
     <title>Stan's Robot Shop</title>
     <link rel="shortcut icon" type="image/png" href="/media/instana_icon_square.png"/>
-    <style type="text/css">
-        @import url('https://fonts.googleapis.com/css?family=Orbitron');
-        @import url('/css/style.css');
-        @import url('/css/auto-complete.css');
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;800&display=swap">
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/auto-complete.css">
     <meta http-equiv="Cache-Control" content="no-Cache">
     <meta http-equiv="Pragma" content="no-cache">
 </head>
 
-<body ng-app="robotshop">
-<div ng-controller="shopform">
-    <h1><a href="/">Stan's Robot Shop</a></h1>
-    <span id="stan">
-        <img src="/media/stan.png"/>
-    </span>
-    <span id="search">
-        <form>
-            <input type="text" size="20" ng-model="data.searchText"/>
-            <button ng-click="search();">Search</button>
-        </form>
-    </span>
+<body ng-app="robotshop" ng-cloak>
+<div ng-controller="shopform" class="app">
 
-    <div class="row">
-        <!-- left nav -->
-        <div class="nav column">
-            <h3><a href="login">Login / Register</a></h3>
-            <h3><a href="cart">Cart</a></h3>
-            <div ng-if="data.cart.total == 0" class="carttotal">
-                Empty
-            </div>
-            <div ng-if="data.cart.total != 0" class="carttotal">
-                &euro;{{ data.cart.total.toFixed(2) }}
-            </div>
-            <h3>Categories</h3>
-            <ul class="products">
-                <li ng-repeat="cat in data.categories">
-                    <span ng-click="getProducts(cat);" class="category">{{ cat }}</span>
-                    <ul ng-if="data.products[cat]">
-                        <li ng-repeat="prod in data.products[cat]">
-                            <a class="product" href="product/{{ prod.sku }}">{{ prod.name }}</a>
-                        </li>
-                    </ul>
-                </li>
-            </ul>
+    <!-- top bar -->
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <a class="brand" href="/">
+                <img src="/media/stan.png" alt="" class="brand-logo"/>
+                <span class="brand-name">Robot<span class="accent">Shop</span></span>
+            </a>
+
+            <form class="search" ng-submit="search()" role="search">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" placeholder="Search robots..." aria-label="Search robots" ng-model="data.searchText"/>
+            </form>
+
+            <nav class="actions">
+                <a class="action" href="login" title="Account">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+                    <span class="action-label" ng-if="!isSignedIn()">Sign in</span>
+                    <span class="action-label" ng-if="isSignedIn()">{{ userName() }}</span>
+                </a>
+                <a class="action cart-action" href="cart" title="Cart">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/></svg>
+                    <span class="badge" ng-if="cartCount() > 0">{{ cartCount() }}</span>
+                    <span class="action-label">&euro;{{ (cartTotal() || 0).toFixed(2) }}</span>
+                </a>
+            </nav>
         </div>
+    </header>
 
-        <!-- main display area -->
-        <div class="main column">
-            <div ng-view></div>
+    <!-- main display area -->
+    <main class="container page">
+        <div ng-view></div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <span>&copy; Stan's Robot Shop &mdash; a cloud-native microservices demo</span>
+            <span class="session-id" title="Session id">{{ data.uniqueid }}</span>
         </div>
-    </div>
-
-    <div class="footer">
-        {{ data.uniqueid }}
-    </div>
+    </footer>
 
 </div>
 
@@ -67,9 +68,6 @@
 <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.6.7/angular-route.js"></script>
 <script src="/js/auto-complete.js"></script>
 <script src="/js/controller.js"></script>
-<script type="text/javascript">
-    angular.element(document.getElementsByTagName('head')).append(angular.element('<base href="' + window.location.pathname + '" />'));
-</script>
 
 </body>
 </html>

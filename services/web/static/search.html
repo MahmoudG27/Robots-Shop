@@ -1,16 +1,30 @@
-<!-- search template -->
-<div>
-    <div ng-if="data.searchResults.length == 0">
-        Sorry nothing matches your search
+<!-- search results -->
+<div class="page-head">
+    <div class="search-head">
+        <h1>Results for &ldquo;{{ data.text }}&rdquo;</h1>
+        <span class="muted" ng-if="data.loaded">{{ data.searchResults.length }} found</span>
     </div>
-    <div ng-if="data.searchResults.length != 0">
-        <h3>These ecellent candidates match your search</h3>
-        <table>
-            <tr ng-repeat="item in data.searchResults">
-                <td><a class="product" href="/product/{{ item.sku }}">{{ item.name }}</a></td>
-                <td>{{ item.description }}</td>
-                <td>&euro;{{ item.price }}</td>
-            </tr>
-        </table>
-    </div>
+</div>
+
+<div class="card empty-state" ng-if="data.loaded && data.searchResults.length == 0">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <h2>No robots match your search</h2>
+    <p>Try a different name or browse the whole fleet.</p>
+    <a class="btn btn-primary" href="/">Browse all robots</a>
+</div>
+
+<div class="grid" ng-if="data.searchResults.length != 0">
+    <a class="product-card" ng-repeat="item in data.searchResults track by item.sku" href="product/{{ item.sku }}">
+        <div class="media">
+            <span class="tag tag-out" ng-if="item.instock == 0">Sold out</span>
+            <img ng-src="/images/{{ item.sku }}.png" alt="{{ item.name }}" loading="lazy"/>
+        </div>
+        <div class="body">
+            <span class="name">{{ item.name }}</span>
+            <span class="desc">{{ item.description }}</span>
+            <div class="foot">
+                <span class="price">&euro;{{ item.price.toFixed(2) }}</span>
+            </div>
+        </div>
+    </a>
 </div>

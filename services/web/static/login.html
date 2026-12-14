@@ -1,69 +1,89 @@
-<!-- login / register -->
-<div>
-    <div class="message">
-        {{ data.message }}
-    </div>
+<!-- login / register / account -->
+<div class="auth" ng-if="data.user.name === undefined">
+    <div class="card">
+        <div class="auth-head">
+            <img src="/media/stan.png" alt=""/>
+            <h2 ng-if="data.mode === 'login'">Welcome back</h2>
+            <h2 ng-if="data.mode === 'register'">Create your account</h2>
+            <span class="muted" ng-if="data.mode === 'login'">Sign in to see your orders and keep your cart.</span>
+            <span class="muted" ng-if="data.mode === 'register'">Your current cart comes with you.</span>
+        </div>
 
-    <div ng-if="data.user.name === undefined">
-        <table class="credentials">
-            <tr>
-                <td>Name</td>
-                <td><input type="text" size="20" ng-model="data.name"/></td>
-            </tr>
-            <tr>
-                <td>Password</td>
-                <td><input type="password" size="20" ng-model="data.password"/></td>
-            </tr>
-            <tr>
-                <td colspan="2" class="centre"><button ng-click="login();">Login</button></td>
-            </tr>
-        </table>
+        <div class="tabs" role="tablist">
+            <button type="button" ng-class="{ active: data.mode === 'login' }" ng-click="setMode('login')">Sign in</button>
+            <button type="button" ng-class="{ active: data.mode === 'register' }" ng-click="setMode('register')">Register</button>
+        </div>
 
-        <table class="credentials">
-            <tr>
-                <td>Name</td>
-                <td><input type="text" size="20" ng-model="data.name"/></td>
-            </tr>
-            <tr>
-                <td>Email</td>
-                <td><input type="email" size="20" ng-model="data.email"/></td>
-            </tr>
-            <tr>
-                <td>Password</td>
-                <td><input type="password" size="20" ng-model="data.password"/></td>
-            </tr>
-            <tr>
-                <td>Confirm Password</td>
-                <td><input type="password" size="20" ng-model="data.password2"/></td>
-            </tr>
-            <tr>
-                <td colspan="2" class="centre"><button ng-click="register();">Register</button></td>
-            </tr>
-        </table>
-    </div>
+        <div class="alert" ng-if="data.message">{{ data.message }}</div>
 
-    <div ng-if="data.user.name !== undefined">
-        <h3>Greetings {{ data.user.name }}</h3>
-        <p>Email - {{ data.user.email }}</p>
-        <p><button ng-click="logout();">Logout</button></p>
-        <h3>Order History</h3>
-        <table>
-            <tr>
-                <th>Order ID</th>
-                <th>Items</th>
-                <th>Total</th>
-            </tr>
-            <tr ng-repeat="hist in data.orderHistory">
-                <td>{{ hist.orderid }}</td>
-                <td>
-                    <ul>
-                        <li ng-repeat="item in hist.cart.items">{{ item.name }}</li>
-                    </ul>
-                </td>
-                <td>
-                    &euro;{{ hist.cart.total }}
-                </td>
-            </tr>
-        </table>
+        <form ng-if="data.mode === 'login'" ng-submit="login()" novalidate>
+            <div class="field">
+                <label for="login-name">Username</label>
+                <input id="login-name" type="text" autocomplete="username" ng-model="data.name"/>
+            </div>
+            <div class="field">
+                <label for="login-password">Password</label>
+                <input id="login-password" type="password" autocomplete="current-password" ng-model="data.password"/>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block btn-lg">Sign in</button>
+        </form>
+
+        <form ng-if="data.mode === 'register'" ng-submit="register()" novalidate>
+            <div class="field">
+                <label for="reg-name">Username</label>
+                <input id="reg-name" type="text" autocomplete="username" ng-model="data.name"/>
+            </div>
+            <div class="hint">3&ndash;32 characters: letters, numbers, dot, dash or underscore.</div>
+            <div class="field">
+                <label for="reg-email">Email</label>
+                <input id="reg-email" type="email" autocomplete="email" ng-model="data.email"/>
+            </div>
+            <div class="field">
+                <label for="reg-password">Password</label>
+                <input id="reg-password" type="password" autocomplete="new-password" ng-model="data.password"/>
+            </div>
+            <div class="hint">At least 8 characters.</div>
+            <div class="field">
+                <label for="reg-password2">Confirm password</label>
+                <input id="reg-password2" type="password" autocomplete="new-password" ng-model="data.password2"/>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block btn-lg">Create account</button>
+        </form>
     </div>
+</div>
+
+<div class="account" ng-if="data.user.name !== undefined">
+    <aside class="card profile">
+        <div class="avatar">{{ data.user.name.charAt(0) }}</div>
+        <h2>{{ data.user.name }}</h2>
+        <div class="email">{{ data.user.email }}</div>
+        <button class="btn btn-block" ng-click="logout();">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>
+            Sign out
+        </button>
+    </aside>
+
+    <section class="card">
+        <div class="card-title">
+            <h2>Order history</h2>
+            <span class="muted">{{ (data.orderHistory || []).length }} orders</span>
+        </div>
+
+        <div class="empty-state" ng-if="!data.orderHistory.length">
+            <p>You haven't placed any orders yet.</p>
+            <a class="btn btn-primary" href="/">Start shopping</a>
+        </div>
+
+        <div class="orders" ng-if="data.orderHistory.length">
+            <div class="order" ng-repeat="hist in data.orderHistory.slice().reverse()">
+                <div class="order-head">
+                    <span class="order-id">{{ hist.orderid }}</span>
+                    <span class="price">&euro;{{ hist.cart.total.toFixed(2) }}</span>
+                </div>
+                <div class="order-items">
+                    <span class="chip" ng-repeat="item in hist.cart.items" ng-if="item.sku != 'SHIP'">{{ item.qty }} &times; {{ item.name }}</span>
+                </div>
+            </div>
+        </div>
+    </section>
 </div>
