@@ -148,6 +148,11 @@ if (rateLimitMax > 0) {
   app.use('/shipping', limiter);
 }
 
+// Backstop: log instead of letting a stray rejection kill every pod at once.
+process.on('unhandledRejection', (err) => {
+  logger.error(err, 'unhandled promise rejection');
+});
+
 // ---------- Redis ----------
 const redisClient = redis.createClient({
   url: `redis://${redisHost}:6379`
@@ -180,6 +185,19 @@ redisClient.on('reconnecting', () => {
 })();
 
 // ---------- Routes ----------
+// The timeout middleware may already have answered 408 while a handler was
+// still waiting on Redis/catalogue. Any later res.send() then throws
+// ERR_HTTP_HEADERS_SENT into the catch block; answering again from there would
+// throw out of the async handler and (Node >= 15) crash the process.
+function fail(req, res, err) {
+  if (res.headersSent) {
+    req.log.warn({ err }, 'handler finished after the response was sent (timeout)');
+    return;
+  }
+  req.log.error(err);
+  res.status(500).send('internal error');
+}
+
 app.get('/rename/:from/:to', async (req, res) => {
   try {
     // RENAME is atomic and keeps the TTL; a missing source cart is not an error
@@ -189,8 +207,7 @@ app.get('/rename/:from/:to', async (req, res) => {
     if (err && /no such key/i.test(err.message)) {
       return res.send('OK');
     }
-    req.log.error(err);
-    res.status(500).send('internal error');
+    fail(req, res, err);
   }
 });
 
@@ -200,8 +217,7 @@ app.get('/cart/:id', async (req, res) => {
     if (!data) return res.status(404).send('cart not found');
     res.json(JSON.parse(data));
   } catch (err) {
-    req.log.error(err);
-    res.status(500).send('internal error');
+    fail(req, res, err);
   }
 });
 
@@ -211,8 +227,7 @@ app.delete('/cart/:id', async (req, res) => {
     if (result === 0) return res.status(404).send('cart not found');
     res.send('OK');
   } catch (err) {
-    req.log.error(err);
-    res.status(500).send('internal error');
+    fail(req, res, err);
   }
 });
 
@@ -255,8 +270,7 @@ app.get('/add/:id/:sku/:qty', async (req, res) => {
 
     res.json(cart);
   } catch (err) {
-    req.log.error(err);
-    res.status(500).send('internal error');
+    fail(req, res, err);
   }
 });
 
@@ -290,8 +304,7 @@ app.get('/update/:id/:sku/:qty', async (req, res) => {
     await saveCart(req.params.id, cart);
     res.json(cart);
   } catch (err) {
-    req.log.error(err);
-    res.status(500).send('internal error');
+    fail(req, res, err);
   }
 });
 
@@ -340,8 +353,7 @@ app.post('/shipping/:id', async (req, res) => {
     await saveCart(req.params.id, cart);
     res.json(cart);
   } catch (err) {
-    req.log.error(err);
-    res.status(500).send('internal error');
+    fail(req, res, err);
   }
 });
 

@@ -56,7 +56,7 @@ spec:
       name: redis-data
     spec:
       accessModes: ["ReadWriteOnce"]
-      storageClassName: standard
+      storageClassName: managed-csi
       resources:
         requests:
           storage: 1Gi

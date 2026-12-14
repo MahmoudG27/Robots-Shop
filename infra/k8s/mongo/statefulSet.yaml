@@ -78,7 +78,7 @@ spec:
       name: mongo-data
     spec:
       accessModes: ["ReadWriteOnce"]
-      storageClassName: standard
+      storageClassName: managed-csi
       resources:
         requests:
           storage: 5Gi

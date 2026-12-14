@@ -20,9 +20,27 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      # ServiceMonitor CRDs come from the separate monitoring app; don't fail
+      # the whole dry-run if this app happens to sync first
+      - SkipDryRunOnMissingResource=true
+      # needed for ignoreDifferences to also apply during sync
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
 
   ignoreDifferences:
   - group: batch
     kind: Job
     jqPathExpressions:
       - '.status'
+  # replica counts are owned by the HPAs; without this selfHeal resets them
+  # to values.yaml every time an HPA scales
+  - group: apps
+    kind: Deployment
+    jsonPointers:
+      - /spec/replicas

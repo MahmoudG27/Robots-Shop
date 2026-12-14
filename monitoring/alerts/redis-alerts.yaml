@@ -9,7 +9,7 @@ spec:
   - name: redis.rules
     rules:
     - alert: RedisHighMemory
-      expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
+      expr: (redis_memory_used_bytes / redis_memory_max_bytes > 0.9) and redis_memory_max_bytes > 0
       for: 2m
       labels:
         severity: warning

@@ -23,9 +23,9 @@ spec:
       containers:
         # ---------------- NGINX EXPORTER ----------------
         - name: nginx-exporter
-          image: nginx/nginx-prometheus-exporter:latest
+          image: nginx/nginx-prometheus-exporter:1.4.2
           args:
-            - -nginx.scrape-uri=http://localhost:{{ (index .Values.web.ports 0).port }}/stub_status
+            - --nginx.scrape-uri=http://localhost:{{ (index .Values.web.ports 0).port }}/stub_status
           ports:
           - name: exp-metrics
             containerPort: 9113

@@ -18,6 +18,15 @@
   Messaging: RabbitMQ {{ .Values.messaging.rabbitmq.image.tag }}
 
 ----------------------------------------------------------
+  Required secret (not part of the chart)
+----------------------------------------------------------
+  The user service signs session tokens with JWT_SECRET. Create it once
+  (user pods stay in CreateContainerConfigError until it exists):
+
+  kubectl create secret generic user-jwt-secret -n {{ .Release.Namespace }} \
+    --from-literal=JWT_SECRET="$(openssl rand -base64 48)"
+
+----------------------------------------------------------
   Access
 ----------------------------------------------------------
 {{- if .Values.ingress.enabled }}
@@ -33,7 +42,7 @@
 ----------------------------------------------------------
   Monitoring (managed via ArgoCD)
 ----------------------------------------------------------
-  kubectl port-forward svc/prometheus-grafana 3000:80 -n monitoring
+  kubectl port-forward svc/monitoring-grafana 3000:80 -n monitoring
   Then open: http://localhost:3000
 
 ==========================================================

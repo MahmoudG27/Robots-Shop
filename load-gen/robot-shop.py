@@ -41,6 +41,8 @@ class UserBehavior(HttpUser):
     def put(self, url, name=None):
         return self.client.put(url, headers=self.headers, name=name)
 
+    # Sessions are cookies (rs_access JWT + rs_refresh) set by the user
+    # service; Locust's client keeps them per simulated user like a browser.
     @task(1)
     def login(self):
         res = self.post(
@@ -48,13 +50,23 @@ class UserBehavior(HttpUser):
             json={'name': 'user', 'password': 'password'}
         )
         log.debug('login %s', res.status_code)
+        if res.status_code != 200:
+            return
+
+        self.get('/api/user/history/user', name='/api/user/history/[id]')
+
+        # back to a guest session, so the shop flow below never shares the
+        # single seeded account's cart between simulated users
+        self.post('/api/user/logout', json={})
 
     @task(4)
     def shop(self):
         # Home
         self.get('/')
 
-        # Unique (anonymous) user id
+        # Session id: reuses this simulated user's guest session (cookie) or
+        # starts a new one; cart/shipping/payment calls below are only let
+        # through by web nginx for this id
         res = self.get('/api/user/uniqueid')
         if res.status_code != 200:
             log.info('uniqueid failed: %s', res.status_code)
@@ -134,8 +146,9 @@ class UserBehavior(HttpUser):
 
     @task(1)
     def error(self):
-        # Deliberately pay for a cart that does not exist -> error responses.
-        # Only scheduled when ERROR=1 (see weight adjustment below).
+        # Deliberately pay for someone else's cart -> rejected by the auth
+        # gateway in web nginx (401/403). Only scheduled when ERROR=1 (see
+        # weight adjustment below).
         self.post('/api/payment/pay/partner-57', name='/api/payment/pay/[error]')
 
 

@@ -12,6 +12,16 @@ server {
     add_header X-Content-Type-Options "nosniff";
     add_header X-XSS-Protection "1; mode=block";
 
+    # applied to every proxied /api/ location below
+    # (a location that sets its own proxy_set_header, like /_auth, gets only its own)
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_connect_timeout 60s;
+    proxy_send_timeout 60s;
+    proxy_read_timeout 60s;
+
     location / {
         try_files $uri $uri/ /index.html;
     }
@@ -22,78 +32,74 @@ server {
     }
 
     # ---- internal-only endpoints: never proxied from the internet ----
-    # service-to-service calls (shipping -> cart, payment -> user)
-    location ^~ /api/cart/shipping/ { return 404; }
-    location ^~ /api/user/order/    { return 404; }
+    # All matching below is case-insensitive (~*) on purpose: Express routes
+    # case-insensitively, so /api/cart/RENAME/... must not slip past a
+    # case-sensitive rule and still reach the backend.
+    # service-to-service calls (shipping -> cart, payment -> user, user -> cart)
+    location ~* ^/api/cart/(?:shipping|rename)(?:/|$) { return 404; }
+    location ~* ^/api/user/order(?:/|$)               { return 404; }
     # metrics / actuator are scraped in-cluster, not through the web tier
-    location ~ ^/api/[^/]+/(metrics|actuator)(/|$) { return 404; }
+    location ~* ^/api/[^/]+/(?:metrics|actuator)(?:/|$) { return 404; }
 
+    # ---- authentication gateway ----
+    # Routes that carry a user id in the URL are only proxied after the user
+    # service confirms the request's access token (rs_access cookie) belongs to
+    # that id: 401 = no/expired token (browser refreshes), 403 = someone else's.
+    location = /_auth {
+        internal;
+        proxy_pass http://${USER_HOST}:8080/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Owner-Id $owner_id;
+    }
+
+    location ~* ^/api/cart/(?:cart|add|update)/(?<owner_id>[^/]+) {
+        auth_request /_auth;
+        rewrite (?i)^/api/cart/(.*)$ /$1 break;
+        proxy_pass http://${CART_HOST}:8080;
+    }
+
+    location ~* ^/api/payment/pay/(?<owner_id>[^/]+) {
+        auth_request /_auth;
+        rewrite (?i)^/api/payment/(.*)$ /$1 break;
+        proxy_pass http://${PAYMENT_HOST}:8080;
+    }
+
+    location ~* ^/api/shipping/confirm/(?<owner_id>[^/]+) {
+        auth_request /_auth;
+        rewrite (?i)^/api/shipping/(.*)$ /$1 break;
+        proxy_pass http://${SHIPPING_HOST}:8080;
+    }
+
+    location ~* ^/api/user/history/(?<owner_id>[^/]+) {
+        auth_request /_auth;
+        rewrite (?i)^/api/user/(.*)$ /$1 break;
+        proxy_pass http://${USER_HOST}:8080;
+    }
+
+    # ---- public APIs ----
     location /api/catalogue/ {
         proxy_pass http://${CATALOGUE_HOST}:8080/;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 60s;
-        proxy_send_timeout 60s;
-        proxy_read_timeout 60s;
     }
 
     location /api/user/ {
-        rewrite ^/api/user/(.*) /$1 break; 
-        proxy_pass http://${USER_HOST}:8080/; 
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 60s;
-        proxy_send_timeout 60s;
-        proxy_read_timeout 60s;
+        proxy_pass http://${USER_HOST}:8080/;
     }
 
     location /api/cart/ {
         proxy_pass http://${CART_HOST}:8080/;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 60s;
-        proxy_send_timeout 60s;
-        proxy_read_timeout 60s;
     }
 
     location /api/shipping/ {
-        rewrite ^/api/shipping/(.*)$ /$1 break;
         proxy_pass http://${SHIPPING_HOST}:8080/;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 60s;
-        proxy_send_timeout 60s;
-        proxy_read_timeout 60s;
     }
 
     location /api/payment/ {
         proxy_pass http://${PAYMENT_HOST}:8080/;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 60s;
-        proxy_send_timeout 60s;
-        proxy_read_timeout 60s;
     }
 
     location /api/ratings/ {
         proxy_pass http://${RATINGS_HOST}:80/;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 60s;
-        proxy_send_timeout 60s;
-        proxy_read_timeout 60s;
     }
 
     location /health {

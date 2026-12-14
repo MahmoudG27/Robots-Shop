@@ -68,6 +68,11 @@ services:
       MONGO_URL: mongodb://admin:admin123@mongo:27017/users?authSource=admin
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      CART_HOST: cart
+      # signs the session JWTs; the default is for local runs only
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-jwt-secret-do-not-use-elsewhere}
+      # plain HTTP locally (load-gen talks to http://web:8080)
+      COOKIE_SECURE: "false"
     depends_on:
       - mongo
       - redis
@@ -104,13 +109,10 @@ services:
     container_name: payment
     environment:
       CART_HOST: cart
-      CART_PORT: "8080"
       USER_HOST: user
-      USER_PORT: "8080"
       AMQP_HOST: rabbitmq
-      AMQP_PORT: "5672"
-      AMQP_USER: guest
-      AMQP_PASS: guest
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
       PAYMENT_GATEWAY: https://sandbox.paypal.com/
     depends_on:
       - rabbitmq
@@ -132,7 +134,7 @@ services:
       MYSQL_PORT: "3306"
       MYSQL_DB: ratings
       MYSQL_USER: ratings
-      MYSQL_PASSWORD: ratings123
+      MYSQL_PASSWORD: ratings          # must match infra/db-init/mysql/init.sql
       CATALOGUE_URL: http://catalogue:8080
     depends_on:
       - mysql
@@ -150,13 +152,12 @@ services:
     container_name: dispatch
     environment:
       AMQP_HOST: rabbitmq
-      AMQP_PORT: "5672"
-      AMQP_USER: guest
-      AMQP_PASS: guest
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
     depends_on:
       - rabbitmq
     ports:
-      - "9090:9090"
+      - "9090:8080"     # dispatch listens on 8080 (health + /metrics)
     restart: unless-stopped
     networks:
       - microservices
@@ -228,6 +229,8 @@ services:
 # ---------------- NETWORKS ----------------
 networks:
   microservices:
+    # fixed name (no project prefix) so docker-compose-loadgen.yaml can join it
+    name: microservices
     driver: bridge
 
 

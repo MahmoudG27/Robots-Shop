@@ -16,6 +16,88 @@
         return data;
     });
 
+    // Session = the httpOnly cookies set by the user service (rs_access JWT +
+    // rs_refresh). JavaScript never sees the tokens; it only asks the server
+    // who the current session is.
+    robotshop.factory('session', function($http, currentUser) {
+        var pending = null;
+
+        function apply(data) {
+            currentUser.uniqueid = data.uuid;
+            currentUser.user = data.user || {};
+        }
+
+        function loadCart() {
+            return $http.get('/api/cart/cart/' + encodeURIComponent(currentUser.uniqueid)).then((res) => {
+                currentUser.cart = res.data;
+            }).catch(() => {
+                // 404 = no cart yet
+                currentUser.cart = { total: 0, items: [] };
+            });
+        }
+
+        return {
+            // one request even when several controllers ask at the same time
+            load: function(force) {
+                if (!pending || force) {
+                    pending = $http.get('/api/user/uniqueid').then((res) => {
+                        apply(res.data);
+                    }).catch((e) => {
+                        pending = null;
+                        throw e;
+                    });
+                }
+                // resolve to the state now (login/logout may have changed it
+                // since the first load)
+                return pending.then(() => ({
+                    uuid: currentUser.uniqueid,
+                    user: currentUser.user
+                }));
+            },
+            apply: apply,
+            loadCart: loadCart
+        };
+    });
+
+    // Access tokens live 15 minutes. On a 401 from a protected API, rotate the
+    // session with the refresh cookie once and replay the request; if that
+    // fails too the session is over, so start a fresh guest session.
+    robotshop.factory('authInterceptor', function($q, $injector) {
+        var refreshing = null;
+        var noRetry = /^\/api\/user\/(login|register|logout|uniqueid|auth\/)/;
+
+        return {
+            responseError: function(rejection) {
+                var config = rejection.config || {};
+                if (rejection.status !== 401 || config.authRetried || noRetry.test(config.url || '')) {
+                    return $q.reject(rejection);
+                }
+
+                var $http = $injector.get('$http');
+                if (!refreshing) {
+                    refreshing = $http.post('/api/user/auth/refresh', {}).then((res) => {
+                        $injector.get('session').apply(res.data);
+                    }).finally(() => {
+                        refreshing = null;
+                    });
+                }
+
+                return refreshing.then(() => {
+                    config.authRetried = true;
+                    return $http(config);
+                }, () => {
+                    var session = $injector.get('session');
+                    session.load(true).then(session.loadCart);
+                    return $q.reject(rejection);
+                });
+            }
+        };
+    });
+
+    robotshop.config(['$httpProvider', ($httpProvider) => {
+        $httpProvider.interceptors.push('authInterceptor');
+    }]);
+
     robotshop.config(['$routeProvider', '$locationProvider', ($routeProvider, $locationProvider) => {
         $routeProvider.when('/', {
             templateUrl: 'splash.html',
@@ -64,7 +146,7 @@
         });
     });
 
-    robotshop.controller('shopform', function($scope, $http, $location, currentUser) {
+    robotshop.controller('shopform', function($scope, $http, $location, currentUser, session) {
         $scope.data = {};
 
         $scope.data.uniqueid = 'foo';
@@ -110,36 +192,20 @@
             });
         }
 
-        // unique id for cart etc
-        function getUniqueid() {
-            return new Promise((resolve, reject) => {
-            $http({
-                url: '/api/user/uniqueid',
-                method: 'GET'
-            }).then((res) => {
-                resolve(res.data.uuid);
-            }).catch((e) => {
-                console.log('ERROR', e);
-                reject(e);
-            });
-        });
-        }
-
         // init
         console.log('shopform starting...');
         getCategories();
         if(!currentUser.uniqueid) {
-            console.log('generating uniqueid');
-            getUniqueid().then((id) => {
-                $scope.data.uniqueid = id;
-                currentUser.uniqueid = id;
+            // existing session (cookies survive a page reload) or a new guest one
+            session.load().then((data) => {
+                $scope.data.uniqueid = data.uuid;
+                session.loadCart();
                 // update metadata
                 if(typeof ineum !== 'undefined') {
-                    ineum('user', id);
+                    ineum('user', data.uuid);
                     ineum('meta', 'environment', 'production');
                     ineum('meta', 'variant', 'normal price');
                 }
-
             }).catch((e) => {
                 console.log('ERROR', e);
             });
@@ -270,7 +336,7 @@
         loadRating($routeParams.sku);
     });
 
-    robotshop.controller('cartform', function($scope, $http, $location, currentUser) {
+    robotshop.controller('cartform', function($scope, $http, $location, currentUser, session) {
         $scope.data = {};
         $scope.data.cart = {};
         $scope.data.cart.total = 0;
@@ -320,7 +386,11 @@
             });
         }
 
-        loadCart($scope.data.uniqueid);
+        // on a direct load of /cart the session may not be known yet
+        session.load().then((data) => {
+            $scope.data.uniqueid = data.uuid;
+            loadCart(data.uuid);
+        });
         console.log('cart init');
     });
 
@@ -465,7 +535,7 @@
         };
     });
 
-    robotshop.controller('loginform', function($scope, $http, currentUser) {
+    robotshop.controller('loginform', function($scope, $http, currentUser, session) {
         $scope.data = {};
         $scope.data.name = '';
         $scope.data.email = '';
@@ -473,6 +543,16 @@
         $scope.data.password2 = '';
         $scope.data.message = '';
         $scope.data.user = {};
+
+        // the server set the session cookies and moved the guest cart to the
+        // account; mirror that here
+        function signedIn(user) {
+            session.apply({ uuid: user.name, user: user });
+            $scope.data.user = user;
+            $scope.data.password = $scope.data.password2 = '';
+            session.loadCart();
+            loadHistory(user.name);
+        }
 
         $scope.login = function() {
             $scope.data.message = '';
@@ -484,27 +564,24 @@
                     password: $scope.data.password
                 }
             }).then((res) => {
-                var oldId = currentUser.uniqueid;
-                $scope.data.user = res.data;
-                $scope.data.user.password = '';
-                $scope.data.password = $scope.data.password2 = '';
-                currentUser.user = $scope.data.user;
-                currentUser.uniqueid = $scope.data.user.name;
-                // login OK move cart across
-                $http({
-                    url: '/api/cart/rename/' + oldId + '/' + $scope.data.user.name,
-                    method: 'GET'
-                }).then((res) => {
-                    console.log('cart moved OK');
-                }).catch((e) => {
-                    // 404 is OK as cart might not exist yet
-                    console.log('ERROR', e);
-                });
-                loadHistory(currentUser.user.name);
+                signedIn(res.data);
             }).catch((e) => {
                 console.log('ERROR', e);
                 $scope.data.message = 'ERROR ' + e.data;
                 $scope.data.password = '';
+            });
+        };
+
+        $scope.logout = function() {
+            $http.post('/api/user/logout', {}).catch((e) => {
+                console.log('ERROR', e);
+            }).finally(() => {
+                // cookies are gone: start a new guest session with an empty cart
+                $scope.data.user = {};
+                $scope.data.orderHistory = [];
+                $scope.data.name = '';
+                currentUser.cart = { total: 0, items: [] };
+                session.load(true);
             });
         };
 
@@ -531,13 +608,7 @@
                     password: $scope.data.password
                 }
             }).then((res) => {
-                $scope.data.user = {
-                    name: $scope.data.name,
-                    email: $scope.data.email
-                };
-                $scope.data.password = $scope.data.password2 = '';
-                currentUser.user = $scope.data.user;
-                currentUser.uniqueid = $scope.data.user.name;
+                signedIn(res.data);
             }).catch((e) => {
                 console.log('ERROR', e);
                 $scope.data.message = 'ERROR ' + e.data;
@@ -558,10 +629,13 @@
         }
 
         console.log('loginform init');
-        if(!angular.equals(currentUser.user, {})) {
-            $scope.data.user = currentUser.user;
-            loadHistory(currentUser.user.name);
-        }
+        // on a direct load of /login the session may not be known yet
+        session.load().then((data) => {
+            if (data.user && data.user.name) {
+                $scope.data.user = data.user;
+                loadHistory(data.user.name);
+            }
+        });
     });
 
 }) (window.angular);

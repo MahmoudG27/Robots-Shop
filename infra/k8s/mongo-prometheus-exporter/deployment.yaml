@@ -16,6 +16,21 @@ spec:
       - name: exporter
         image: percona/mongodb_exporter:0.40
         args:
-          - --mongodb.uri=mongodb://admin:admin123@mongodb:27017/admin
+          - --mongodb.uri=mongodb://mongodb:27017/admin
+          # old-style metric names (mongodb_connections, mongodb_memory_*),
+          # used by monitoring/alerts/mongo-alerts.yaml and the dashboard
+          - --compatible-mode
+        # credentials come from the same secret the mongodb pod is created with
+        env:
+        - name: MONGODB_USER
+          valueFrom:
+            secretKeyRef:
+              name: mongo-secret
+              key: MONGO_INITDB_ROOT_USERNAME
+        - name: MONGODB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mongo-secret
+              key: MONGO_INITDB_ROOT_PASSWORD
         ports:
         - containerPort: 9216

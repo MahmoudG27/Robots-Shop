@@ -16,9 +16,9 @@ spec:
     spec:
       containers:
         - name: nginx-exporter
-          image: nginx/nginx-prometheus-exporter:latest
+          image: nginx/nginx-prometheus-exporter:1.4.2
           args:
-          - -nginx.scrape-uri=http://localhost:8080/stub_status
+          - --nginx.scrape-uri=http://localhost:8080/stub_status
           ports:
           - containerPort: 9113
           

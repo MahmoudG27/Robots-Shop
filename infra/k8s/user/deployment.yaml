@@ -37,6 +37,19 @@ spec:
           value: "mongodb://$(MONGO_USER):$(MONGO_PASS)@mongodb:27017/users?authSource=admin"
         - name: REDIS_HOST
           value: "redis"
+        - name: CART_HOST
+          value: "cart"
+        # signs the session JWTs. Not stored in git; create it once per cluster:
+        #   kubectl create secret generic user-jwt-secret \
+        #     --from-literal=JWT_SECRET="$(openssl rand -base64 48)"
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: user-jwt-secret
+              key: JWT_SECRET
+        # the ingress serves plain HTTP; set to "true" once TLS is enabled
+        - name: COOKIE_SECURE
+          value: "false"
 
         resources:
           requests:

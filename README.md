@@ -376,6 +376,10 @@ kubectl get nodes
 # Create namespace
 kubectl create namespace robot-shop
 
+# Session signing key for the user service (kept out of git)
+kubectl create secret generic user-jwt-secret -n robot-shop \
+  --from-literal=JWT_SECRET="$(openssl rand -base64 48)"
+
 # Deploy databases (required first)
 kubectl apply -f infra/k8s/mongo/ -n robot-shop
 kubectl apply -f infra/k8s/mysql/ -n robot-shop
@@ -742,7 +746,7 @@ The application exports metrics on multiple endpoints:
 # Password: (set during deployment)
 
 # Port forward
-kubectl port-forward svc/prometheus-grafana 3000:80 -n monitoring
+kubectl port-forward svc/monitoring-grafana 3000:80 -n monitoring
 
 # Access: http://localhost:3000
 ```
@@ -866,6 +870,23 @@ For detailed configuration of all services, see [CONFIGURATION_REFERENCE.md](CON
 
 Credentials are managed via Kubernetes Secrets.  
 For local development, see `infra/docker-compose/.env`.
+
+#### Authentication
+
+- **user** issues the session on `/uniqueid` (guest), `/login` and `/register`:
+  a 15-minute HS256 JWT (`rs_access` cookie) plus a 7-day single-use refresh
+  token stored hashed in Redis (`rs_refresh` cookie, rotated on every use,
+  revoked on `/logout`). Both cookies are `HttpOnly` + `SameSite=Strict`.
+- **web nginx** is the gateway: every route with a user id in its URL
+  (`/api/cart/{cart,add,update}/:id`, `/api/payment/pay/:id`,
+  `/api/shipping/confirm/:id`, `/api/user/history/:id`) is only proxied after
+  `auth_request` to `user /auth/verify` confirms the token's subject is that id
+  (401 = no/expired token, 403 = someone else's id).
+- On login/register the user service moves the guest cart to the account
+  itself; `/api/cart/rename` is no longer reachable from the browser.
+- Env (user): `JWT_SECRET` (required, ≥ 32 bytes, from the `user-jwt-secret`
+  Secret), `COOKIE_SECURE` (`false` while the ingress is plain HTTP),
+  `CART_HOST`, `LOGIN_RATE_LIMIT_MAX` (failed logins per IP per 15 min, default 10).
 
 #### Service Ports
 

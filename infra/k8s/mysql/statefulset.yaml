@@ -70,7 +70,7 @@ spec:
       name: mysql-persistent-storage
     spec:
       accessModes: [ "ReadWriteOnce" ]
-      storageClassName: "standard"
+      storageClassName: managed-csi
       resources:
         requests:
           storage: 10Gi

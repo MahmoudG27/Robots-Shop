@@ -1,6 +1,7 @@
 {{- range $name, $svc := .Values.services }}
 {{- if ne $name "defaults" }}
-{{- $svc = merge $svc $.Values.services.defaults }}
+{{- /* service values win, defaults only fill gaps; copies so .Values is never mutated */}}
+{{- $svc = merge (deepCopy $svc) (deepCopy $.Values.services.defaults) }}
 apiVersion: v1
 kind: Service
 metadata:

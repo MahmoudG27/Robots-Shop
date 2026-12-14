@@ -19,3 +19,6 @@ terraform.tfvars
 # VPN client certificates contain private keys - keep them local
 # (only the public root .cer is committed, see modules/vpn/vpn.tf)
 *.pfx
+
+# Node dependencies (installed by npm ci in the images)
+node_modules/

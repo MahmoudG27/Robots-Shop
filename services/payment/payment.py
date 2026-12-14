@@ -7,6 +7,7 @@ import uuid
 import json
 import requests
 import signal
+import socket
 
 from urllib.parse import quote
 
@@ -163,15 +164,19 @@ def live():
     return 'OK', 200
 
 
+# Readiness checks only payment's own dependency, the broker. cart and user are
+# deliberately not checked: their outage would otherwise pull every payment pod
+# out of the Service as well (cascading failure), and /pay already reports
+# their errors itself.
 @app.route('/health/ready', methods=['GET'])
 def ready():
     try:
-        http_get(f'http://{USER}:8080/health', timeout=2)
-        http_get(f'http://{CART}:8080/health/live', timeout=2)
+        with socket.create_connection((Publisher.HOST, 5672), timeout=1):
+            pass
         return 'Ready', 200
-    except Exception as err:
-        app.logger.error(f"Readiness failed: {err}")
-        return 'Not Ready', 500
+    except OSError as err:
+        app.logger.error(f"Readiness failed: broker unreachable: {err}")
+        return 'Not Ready', 503
 
 
 # =========================
@@ -206,9 +211,17 @@ def pay(id):
 
     cart = req.json()
 
-    anonymous_user = True
+    # validate cart: at least one product (not just the SHIP line) and a
+    # confirmed shipping address
+    items = cart.get('items', [])
+    has_shipping = any(item.get('sku') == 'SHIP' for item in items)
 
-    # check user exists
+    if cart.get('total', 0) == 0 or not has_shipping or countItems(items) <= 0:
+        return 'cart not valid', 400
+
+    # registered user or guest? Only a definite 404 means guest: any other
+    # answer (e.g. 500 while user's DB is down) must not silently drop the
+    # order from a registered user's history.
     try:
         req = http_get(f'http://{USER}:8080/check/{safe_id}')
     except Exception as err:
@@ -217,15 +230,11 @@ def pay(id):
 
     if req.status_code == 200:
         anonymous_user = False
-
-    # validate cart
-    has_shipping = any(
-        item.get('sku') == 'SHIP'
-        for item in cart.get('items', [])
-    )
-
-    if cart.get('total', 0) == 0 or not has_shipping:
-        return 'cart not valid', 400
+    elif req.status_code == 404:
+        anonymous_user = True
+    else:
+        app.logger.error(f'user check returned {req.status_code}')
+        return 'user service error', 500
 
     # payment gateway call
     if PAYMENT_GATEWAY.lower() != 'none':

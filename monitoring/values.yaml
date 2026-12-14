@@ -26,7 +26,7 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: standard
+          storageClassName: managed-csi
           accessModes:
             - ReadWriteOnce
           resources:
@@ -52,7 +52,7 @@ alertmanager:
     storage:
       volumeClaimTemplate:
         spec:
-          storageClassName: standard
+          storageClassName: managed-csi
           accessModes:
             - ReadWriteOnce
           resources:

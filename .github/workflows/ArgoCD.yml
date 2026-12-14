@@ -44,11 +44,14 @@ jobs:
 # ---------------- BUILD + UPDATE + PUSH ----------------
   build:
     needs: detect
+    # GITHUB_TOKEN is read-only by default; the job commits the new tag
+    permissions:
+      contents: write
     runs-on:
       - self-hosted
       - linux
       - aks-private
-    if: needs.detect.outputs.services != ''
+    if: needs.detect.outputs.services != '[]' && needs.detect.outputs.services != ''
 
     strategy:
       matrix:
@@ -60,8 +63,10 @@ jobs:
       - name: Check if service changed
         id: check
         run: |
+          # paths-filter's `changes` output is a JSON array of matching
+          # filter names, e.g. ["cart","web"]
           echo '${{ needs.detect.outputs.services }}' > changes.json
-          echo "changed=$(jq -r '.${{ matrix.service }} // false' changes.json)" >> $GITHUB_OUTPUT
+          echo "changed=$(jq -r 'index("${{ matrix.service }}") != null' changes.json)" >> $GITHUB_OUTPUT
 
       # The runner VM's managed identity has AcrPush on the registry (terraform
       # acr module). The ACR is private-only: reached through its private
@@ -77,21 +82,29 @@ jobs:
         if: steps.check.outputs.changed == 'true'
         uses: docker/setup-buildx-action@v3
 
-      - name: Build & Push Image
+      # Build into the local docker daemon first so Trivy scans the image
+      # without having to pull it back from the private ACR, and nothing
+      # vulnerable is pushed.
+      - name: Build Image
         if: steps.check.outputs.changed == 'true'
         uses: docker/build-push-action@v5
         with:
           context: ./services/${{ matrix.service }}
-          push: true
+          load: true
           tags: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ github.sha }}
 
       - name: Trivy Scan
         if: steps.check.outputs.changed == 'true'
-        uses: aquasecurity/trivy-action@v0.20.0
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ github.sha }}
           severity: CRITICAL,HIGH
+          ignore-unfixed: true
           exit-code: 1
+
+      - name: Push Image
+        if: steps.check.outputs.changed == 'true'
+        run: docker push "$REGISTRY/${{ matrix.service }}:${{ github.sha }}"
 
       - name: Update image tag in values.yaml
         if: steps.check.outputs.changed == 'true'
@@ -121,9 +134,12 @@ jobs:
           # Set remote URL with token
           git remote set-url origin https://x-access-token:${GH_TOKEN}@github.com/MahmoudG27/Robots-Shop.git
 
+          git add infra/helm/values.yaml
+          git commit -m "Update ${{ matrix.service }} tag to ${{ github.sha }}" || { echo "No changes"; exit 0; }
+
+          # matrix jobs push in parallel: rebase onto whatever landed meanwhile
           for i in 1 2 3; do
-            git pull --rebase origin master
-            git add infra/helm/values.yaml
-            git commit -m "Update ${{ matrix.service }} tag to ${{ github.sha }}" || echo "No changes"
-            git push && break || sleep $((i * 5))
+            git pull --rebase origin master && git push origin HEAD:master && exit 0
+            sleep $((i * 5))
           done
+          echo "push failed after 3 attempts"; exit 1

@@ -45,6 +45,7 @@
     <div ng-if="data.user.name !== undefined">
         <h3>Greetings {{ data.user.name }}</h3>
         <p>Email - {{ data.user.email }}</p>
+        <p><button ng-click="logout();">Logout</button></p>
         <h3>Order History</h3>
         <table>
             <tr>
