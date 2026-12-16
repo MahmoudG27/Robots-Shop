@@ -182,6 +182,7 @@ resource "azurerm_firewall_policy_rule_collection_group" "infra" {
         "cdn.dl.k8s.io",
         "get.helm.sh",
         "api.snapcraft.io", # CI installs yq with snap (ArgoCD.yml)
+        "get.trivy.dev",    # trivy-action downloads the Trivy binary from here (redirects to GitHub releases)
         "*.snapcraftcontent.com",
       ]
       protocols {
