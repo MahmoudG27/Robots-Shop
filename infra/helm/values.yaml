@@ -2,21 +2,16 @@ global:
   namespace: default
   imageTag: latest
   registry: acrrobotshopdeveastus01.azurecr.io
-
 ingress:
   enabled: true
-  className: azure-application-gateway    # nginx
-
-storageClassName: managed-csi             # standard
-
+  className: azure-application-gateway # nginx
+storageClassName: managed-csi # standard
 services:
   defaults:
     securityContext:
       runAsNonRoot: true
       runAsUser: 1000
-    
     replicas: 1
-
     resources:
       requests:
         cpu: 100m
@@ -24,127 +19,98 @@ services:
       limits:
         cpu: 300m
         memory: 256Mi
-
     probes:
       enabled: true
       startupPath: /health/live
       livenessPath: /health/live
       readinessPath: /health/ready
-
     env: {}
-
     ports:
       - name: http
         port: 8080
-
     hpa:
       enabled: false
       minReplicas: 1
       maxReplicas: 3
       cpuUtilization: 70
-
     serviceMonitor:
       enabled: false
       path: /metrics
       interval: 15s
       port: http
-
   cart:
     replicas: 2
     image: cart
     tag: v1.0.0
-
     env:
       REDIS_HOST: redis
       CATALOGUE_HOST: catalogue
       CART_SERVER_PORT: "8080"
-
     serviceMonitor:
       enabled: true
-
     hpa:
       enabled: true
-
   catalogue:
     image: catalogue
     tag: v1.0.0
-
     env:
       MONGO_URL: "mongodb://$(MONGO_USER):$(MONGO_PASS)@mongodb:27017/catalogue?authSource=admin"
       GO_SLOW: "0"
       CATALOGUE_SERVER_PORT: "8080"
-
     secrets:
       - name: MONGO_USER
         secret: mongo-secret
         key: MONGO_INITDB_ROOT_USERNAME
-
       - name: MONGO_PASS
         secret: mongo-secret
         key: MONGO_INITDB_ROOT_PASSWORD
-
     serviceMonitor:
       enabled: true
-
     hpa:
       enabled: true
-
   dispatch:
     image: dispatch
-    tag: v1.0.0
-
+    tag: bd46cda2cb3c1522fee4f2a95f4cb6c7413a77ef
     env:
       AMQP_HOST: rabbitmq
       DISPATCH_ERROR_PERCENT: "0"
-
     secrets:
       - name: RABBITMQ_USER
         secret: rabbitmq-secret
         key: RABBITMQ_DEFAULT_USER
-
       - name: RABBITMQ_PASS
         secret: rabbitmq-secret
         key: RABBITMQ_DEFAULT_PASS
-
     serviceMonitor:
       enabled: true
-
     hpa:
       enabled: false
-
   payment:
     image: payment
     tag: v1.0.0
-
     env:
       CART_HOST: cart
       USER_HOST: user
       PAYMENT_GATEWAY: https://paypal.com/
       AMQP_HOST: rabbitmq
       PAYMENT_DELAY_MS: "0"
-
     secrets:
       - name: RABBITMQ_USER
         secret: rabbitmq-secret
         key: RABBITMQ_DEFAULT_USER
-
       - name: RABBITMQ_PASS
         secret: rabbitmq-secret
         key: RABBITMQ_DEFAULT_PASS
-
     serviceMonitor:
       enabled: true
-
     hpa:
       enabled: false
-
   ratings:
     image: ratings
     tag: v1.0.0
     ports:
-    - name: http
-      port: 80
-
+      - name: http
+        port: 80
     env:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
@@ -153,25 +119,20 @@ services:
       MYSQL_DB: ratings
       MYSQL_USER: ratings
       CATALOGUE_URL: "http://catalogue:8080"
-    
     secrets:
       - name: MYSQL_PASSWORD
         secret: mysql-secret
         key: ratings-password
-
     probes:
       enabled: true
       # liveness must not depend on MySQL (DB outage would restart every pod)
       startupPath: /_live
       livenessPath: /_live
       readinessPath: /_health
-
     serviceMonitor:
       enabled: true
-
     hpa:
       enabled: true
-
   shipping:
     resources:
       requests:
@@ -186,65 +147,51 @@ services:
       livenessPath: /actuator/health/liveness
       readinessPath: /actuator/health/readiness
       startupInitialDelaySeconds: 30
-
     image: shipping
     tag: v1.0.0
-
     env:
       CART_ENDPOINT: cart
       DB_HOST: mysql
       DB_PORT: "3306"
       DB_NAME: cities
       DB_USER: shipping
-
     secrets:
       - name: DB_PASSWORD
         secret: mysql-secret
         key: shipping-password
-
     serviceMonitor:
       enabled: true
       path: /actuator/prometheus
       interval: 15s
       port: http
-
     hpa:
       enabled: true
-
   user:
     image: user
     tag: v1.0.0
-
     env:
       MONGO_URL: "mongodb://$(MONGO_USER):$(MONGO_PASS)@mongodb:27017/users?authSource=admin"
       REDIS_HOST: "redis"
       CART_HOST: cart
       # the ingress serves plain HTTP; set to "true" once TLS is enabled
       COOKIE_SECURE: "false"
-
     secrets:
       - name: MONGO_USER
         secret: mongo-secret
         key: MONGO_INITDB_ROOT_USERNAME
-
       - name: MONGO_PASS
         secret: mongo-secret
         key: MONGO_INITDB_ROOT_PASSWORD
-
       # signs the session JWTs. Deliberately not a chart template (the repo is
       # public); create it once per cluster - see NOTES.txt
       - name: JWT_SECRET
         secret: user-jwt-secret
         key: JWT_SECRET
-
     serviceMonitor:
       enabled: true
-
     hpa:
       enabled: true
-
 # ---------------- Front ----------------
-
 web:
   replicas: 2
   image: web
@@ -252,7 +199,6 @@ web:
   ports:
     - name: http
       port: 8080
-
   env:
     CATALOGUE_HOST: catalogue
     USER_HOST: user
@@ -260,7 +206,6 @@ web:
     SHIPPING_HOST: shipping
     PAYMENT_HOST: payment
     RATINGS_HOST: ratings
-
   resources:
     requests:
       cpu: 100m
@@ -268,24 +213,20 @@ web:
     limits:
       cpu: 300m
       memory: 256Mi
-
   probes:
     enabled: true
     livenessPath: /health
     readinessPath: /health
-
   hpa:
     enabled: true
     minReplicas: 1
     maxReplicas: 3
     cpuUtilization: 70
-      
   serviceMonitor:
     enabled: true
     path: /metrics
     interval: 15s
     port: exp-metrics
-
 # ---------------- INFRA ----------------
 databases:
   mongodb:
@@ -296,16 +237,14 @@ databases:
     service:
       port: 27017
     storage: 5Gi
-
   mysql:
     image:
       repository: mysql
-      tag: "8.4"          # quoted: unquoted 8.0 rendered as mysql:8 (= 8.4 LTS). Keep 8.4: MySQL cannot downgrade existing 8.4 data to 8.0
+      tag: "8.4" # quoted: unquoted 8.0 rendered as mysql:8 (= 8.4 LTS). Keep 8.4: MySQL cannot downgrade existing 8.4 data to 8.0
     replicas: 1
     service:
       port: 3306
     storage: 10Gi
-
 cache:
   redis:
     image:
@@ -315,7 +254,6 @@ cache:
     service:
       port: 6379
     storage: 1Gi
-
 messaging:
   rabbitmq:
     image:
