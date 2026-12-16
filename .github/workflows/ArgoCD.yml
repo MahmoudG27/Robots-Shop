@@ -118,16 +118,27 @@ jobs:
         env:
           SERVICE: ${{ matrix.service }}
           SHA: ${{ github.sha }}
+          # pinned yq binary from GitHub releases, verified by checksum.
+          # Not the snap: snaps are confined to $HOME and can't read the
+          # runner workspace under /opt/actions-runner
+          YQ_VERSION: v4.55.1
+          YQ_SHA256: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
         run: |
-          which yq || sudo snap install yq
+          YQ="$HOME/.local/bin/yq-$YQ_VERSION"
+          if [ ! -x "$YQ" ]; then
+            mkdir -p "$(dirname "$YQ")"
+            curl -fsSL -o "$YQ.tmp" "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_amd64"
+            echo "$YQ_SHA256  $YQ.tmp" | sha256sum -c -
+            chmod +x "$YQ.tmp" && mv "$YQ.tmp" "$YQ"
+          fi
 
           # keep the chart pointing at the registry the image was pushed to
-          yq -i ".global.registry = \"$REGISTRY\"" infra/helm/values.yaml
+          "$YQ" -i ".global.registry = \"$REGISTRY\"" infra/helm/values.yaml
 
           if [ "$SERVICE" = "web" ]; then
-            yq -i ".web.tag = \"$SHA\"" infra/helm/values.yaml
+            "$YQ" -i ".web.tag = \"$SHA\"" infra/helm/values.yaml
           else
-            yq -i ".services.$SERVICE.tag = \"$SHA\"" infra/helm/values.yaml
+            "$YQ" -i ".services.$SERVICE.tag = \"$SHA\"" infra/helm/values.yaml
           fi
 
       - name: Commit & Push
