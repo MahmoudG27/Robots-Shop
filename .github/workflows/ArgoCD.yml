@@ -26,10 +26,10 @@ jobs:
       services: ${{ steps.filter.outputs.changes }}
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             cart: services/cart/**
@@ -54,11 +54,13 @@ jobs:
     if: needs.detect.outputs.services != '[]' && needs.detect.outputs.services != ''
 
     strategy:
+      # one service failing (e.g. Trivy findings) must not cancel the others
+      fail-fast: false
       matrix:
         service: [cart, catalogue, user, payment, shipping, ratings, dispatch, web]
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check if service changed
         id: check
@@ -80,14 +82,14 @@ jobs:
 
       - name: Setup Buildx
         if: steps.check.outputs.changed == 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Build into the local docker daemon first so Trivy scans the image
       # without having to pull it back from the private ACR, and nothing
       # vulnerable is pushed.
       - name: Build Image
         if: steps.check.outputs.changed == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./services/${{ matrix.service }}
           load: true
@@ -95,12 +97,17 @@ jobs:
 
       - name: Trivy Scan
         if: steps.check.outputs.changed == 'true'
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ github.sha }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: 1
+        env:
+          # vulnerability DBs from ghcr.io (allowed by the firewall) instead of
+          # the default mirror.gcr.io
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
+          TRIVY_JAVA_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-java-db:1
 
       - name: Push Image
         if: steps.check.outputs.changed == 'true'
