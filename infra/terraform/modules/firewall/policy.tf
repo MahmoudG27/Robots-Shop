@@ -88,6 +88,9 @@ resource "azurerm_firewall_policy_rule_collection_group" "aks" {
         "quay.io",
         "*.quay.io",
         "registry.k8s.io",
+        "cdn.registry.k8s.io",           # registry.k8s.io redirects layer downloads here (kube-state-metrics)
+        "public.ecr.aws",                # ArgoCD's redis image
+        "d2glxqk2uabbnd.cloudfront.net", # public.ecr.aws layer CDN
         "*.pkg.dev",
         "ghcr.io",
         "pkg-containers.githubusercontent.com",
