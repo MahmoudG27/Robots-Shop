@@ -1,5 +1,3 @@
-// Add comment for testing cicd
- 
 package main
 
 import (
