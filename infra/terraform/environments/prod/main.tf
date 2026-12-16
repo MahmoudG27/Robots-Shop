@@ -181,6 +181,16 @@ module "VirtualMachines" {
 # Data & Registry: ACR + MySQL + Key Vault + Redis + Storage
 # -------------------------------------------------------------
 
+# Runner VM can fetch the cluster credentials (az aks get-credentials --admin)
+# for bootstrap/admin work from inside the VNet (private cluster).
+# CI itself does not deploy: ArgoCD pulls from Git
+resource "azurerm_role_assignment" "runner_aks_admin" {
+  principal_id                     = module.VirtualMachines.runner_vm_identity_id
+  role_definition_name             = "Azure Kubernetes Service Cluster Admin Role"
+  scope                            = module.AKS.aks_id
+  skip_service_principal_aad_check = true
+}
+
 module "ACR" {
   source            = "../../modules/acr"
   acr_name          = var.acr_name

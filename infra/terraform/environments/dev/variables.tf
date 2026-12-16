@@ -119,6 +119,12 @@ variable "acr_endpoint_name" {
 #####################################
 
 # MySQL Flexible Server
+variable "enable_mysql" {
+  description = "Create the Azure MySQL Flexible Server (optional - the apps use the in-cluster MySQL)"
+  type        = bool
+  default     = true
+}
+
 variable "mysql_name" {
   type = string
 }

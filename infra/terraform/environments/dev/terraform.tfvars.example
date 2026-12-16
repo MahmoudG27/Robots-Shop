@@ -54,6 +54,7 @@ acr_endpoint_name = "pe-robotshop-dev-acr-eastus-01"
 
 # This section defines the variables for the MySQL Flexible Server.
 # Burstable B1ms (1 vCPU / 2GB) - VNet integration, no HA
+enable_mysql                = true # false = skip the Flexible Server (e.g. no capacity in the region)
 mysql_name                  = "mysql-robotshop-dev-eastus-01" # Must be globally unique
 mysql_admin_username        = "robotshop"
 mysql_version               = "8.0.21"          # same major version as the in-cluster mysql:8.0

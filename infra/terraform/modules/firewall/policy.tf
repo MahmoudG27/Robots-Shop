@@ -84,6 +84,7 @@ resource "azurerm_firewall_policy_rule_collection_group" "aks" {
         "registry-1.docker.io",
         "auth.docker.io",
         "production.cloudflare.docker.com",
+        "production.cloudfront.docker.com", # Docker Hub layer CDN (blobs redirect here)
         "quay.io",
         "*.quay.io",
         "registry.k8s.io",
@@ -218,7 +219,8 @@ resource "azurerm_firewall_policy_rule_collection_group" "infra" {
         "github-releases.githubusercontent.com",
         "release-assets.githubusercontent.com",
         "github-registry-files.githubusercontent.com",
-        "*.blob.core.windows.net", # Actions artifacts / cache storage
+        "raw.githubusercontent.com", # kubectl apply -f of upstream manifests (ArgoCD install)
+        "*.blob.core.windows.net",   # Actions artifacts / cache storage
         "ghcr.io",
         "pkg-containers.githubusercontent.com",
       ]
@@ -268,6 +270,7 @@ resource "azurerm_firewall_policy_rule_collection_group" "infra" {
         "registry-1.docker.io",
         "auth.docker.io",
         "production.cloudflare.docker.com",
+        "production.cloudfront.docker.com", # Docker Hub layer CDN (blobs redirect here)
       ]
       protocols {
         type = "Https"

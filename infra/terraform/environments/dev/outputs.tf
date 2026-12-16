@@ -28,7 +28,7 @@ output "acr_login_server" {
 
 output "mysql_fqdn" {
   description = "Private FQDN of MySQL (resolves inside the VNet) - also in Key Vault as mysql-host"
-  value       = module.MySQL.mysql_fqdn
+  value       = var.enable_mysql ? module.MySQL[0].mysql_fqdn : null
 }
 
 output "key_vault_uri" {
@@ -59,7 +59,7 @@ output "runner_ssh_command" {
 
 # ---------- Secrets (terraform output -raw <name>) ----------
 output "mysql_admin_password" {
-  value       = module.MySQL.mysql_admin_password
+  value       = var.enable_mysql ? module.MySQL[0].mysql_admin_password : null
   sensitive   = true
   description = "MySQL admin password (sensitive) - also in Key Vault as mysql-admin-password"
 }

@@ -170,6 +170,16 @@ module "VirtualMachines" {
 # Data & Registry: ACR + MySQL + Key Vault + Redis + Storage
 # -------------------------------------------------------------
 
+# Runner VM can fetch the cluster credentials (az aks get-credentials --admin)
+# for bootstrap/admin work from inside the VNet (private cluster).
+# CI itself does not deploy: ArgoCD pulls from Git
+resource "azurerm_role_assignment" "runner_aks_admin" {
+  principal_id                     = module.VirtualMachines.runner_vm_identity_id
+  role_definition_name             = "Azure Kubernetes Service Cluster Admin Role"
+  scope                            = module.AKS.aks_id
+  skip_service_principal_aad_check = true
+}
+
 module "ACR" {
   source            = "../../modules/acr"
   acr_name          = var.acr_name
@@ -188,6 +198,8 @@ module "ACR" {
 }
 
 module "MySQL" {
+  # Optional: set enable_mysql = false to skip it (the apps use the in-cluster MySQL pod)
+  count                       = var.enable_mysql ? 1 : 0
   source                      = "../../modules/mysql"
   mysql_name                  = var.mysql_name
   mysql_admin_username        = var.mysql_admin_username
@@ -223,11 +235,11 @@ module "KeyVault" {
   aks_secrets_provider_identity_id = module.AKS.key_vault_secrets_provider_identity_principal_id # pods read them (CSI)
 
   # MySQL connection details for the services (read via SecretProviderClass)
-  secrets = {
-    "mysql-host"           = module.MySQL.mysql_fqdn
-    "mysql-admin-username" = module.MySQL.mysql_admin_username
-    "mysql-admin-password" = module.MySQL.mysql_admin_password
-  }
+  secrets = var.enable_mysql ? {
+    "mysql-host"           = module.MySQL[0].mysql_fqdn
+    "mysql-admin-username" = module.MySQL[0].mysql_admin_username
+    "mysql-admin-password" = module.MySQL[0].mysql_admin_password
+  } : {}
 
   environment = var.environment
   tags        = local.common_tags
