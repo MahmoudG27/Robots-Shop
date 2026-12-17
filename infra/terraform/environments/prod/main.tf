@@ -73,6 +73,12 @@ module "Firewall" {
   aks_subnet_address   = var.aks_subnet_address
   infra_subnet_address = var.infra_subnet_address
 
+  # the App Gateway DNS name (built from the label, not the module output,
+  # to keep the firewall independent of the gateway)
+  app_fqdns = var.appgw_dns_label == null ? [] : [
+    "${var.appgw_dns_label}.${lower(replace(var.resource_group_location, " ", ""))}.cloudapp.azure.com"
+  ]
+
   environment = var.environment
   tags        = local.common_tags
 }

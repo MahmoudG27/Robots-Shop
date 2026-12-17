@@ -3,7 +3,14 @@ variable "resource_group_name" {}
 variable "location" {}
 
 variable "firewall_subnet_id" {}
-variable "aks_subnet_address" {}   # source range for AKS egress rules
+variable "aks_subnet_address" {} # source range for AKS egress rules
+
+# Public names of our own ingress (App Gateway). Pods reach them through the
+# firewall, e.g. cert-manager's HTTP-01 self-check before Let's Encrypt validates
+variable "app_fqdns" {
+  type    = list(string)
+  default = []
+}
 variable "infra_subnet_address" {} # source range for VM egress rules
 
 variable "environment" {

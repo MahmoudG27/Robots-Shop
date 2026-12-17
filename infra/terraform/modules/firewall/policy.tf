@@ -134,6 +134,26 @@ resource "azurerm_firewall_policy_rule_collection_group" "aks" {
         port = 443
       }
     }
+
+    # Our own ingress hostname: traffic from pods to the App Gateway public IP
+    # leaves through the firewall too (cert-manager self-check calls
+    # http://<host>/.well-known/acme-challenge/... before Let's Encrypt does)
+    dynamic "rule" {
+      for_each = length(var.app_fqdns) > 0 ? [1] : []
+      content {
+        name              = "own-ingress"
+        source_addresses  = [var.aks_subnet_address]
+        destination_fqdns = var.app_fqdns
+        protocols {
+          type = "Http"
+          port = 80
+        }
+        protocols {
+          type = "Https"
+          port = 443
+        }
+      }
+    }
   }
 }
 
