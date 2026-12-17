@@ -7,7 +7,9 @@ ingress:
   className: azure-application-gateway # nginx
   # HTTPS with a Let's Encrypt certificate (cert-manager, argocd/cert-manager-app.yaml)
   # Rollout: 1) enabled + letsencrypt-staging -> check the Certificate is Ready
-  #          2) issuer letsencrypt-prod + sslRedirect true + user COOKIE_SECURE "true"
+  #          2) issuer letsencrypt-prod + user COOKIE_SECURE "true"
+  # http -> https is done by nginx in web (X-Forwarded-Proto), not by sslRedirect:
+  # AGIC's redirect also catches the ACME challenge path and breaks renewals
   tls:
     enabled: true
     host: robotshop-dev.eastus.cloudapp.azure.com # terraform output appgw_fqdn
@@ -182,8 +184,8 @@ services:
       MONGO_URL: "mongodb://$(MONGO_USER):$(MONGO_PASS)@mongodb:27017/users?authSource=admin"
       REDIS_HOST: "redis"
       CART_HOST: cart
-      # the ingress serves plain HTTP; set to "true" once TLS is enabled
-      COOKIE_SECURE: "false"
+      # the site is HTTPS-only (web redirects http -> https): cookies never travel in clear
+      COOKIE_SECURE: "true"
     secrets:
       - name: MONGO_USER
         secret: mongo-secret

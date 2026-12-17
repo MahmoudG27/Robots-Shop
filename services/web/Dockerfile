@@ -1,4 +1,5 @@
-FROM nginx:1.27-alpine
+# stable branch (even minor); rebuilds pick up its latest patch release
+FROM nginx:1.30-alpine
 
 RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx.conf /etc/nginx/nginx.conf

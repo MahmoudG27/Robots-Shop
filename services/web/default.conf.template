@@ -1,3 +1,17 @@
+# Protocol the visitor really used. Behind the App Gateway nginx itself only
+# sees plain HTTP, so trust the gateway's X-Forwarded-Proto when it is set;
+# without it (docker compose, kubectl port-forward) fall back to $scheme.
+map $http_x_forwarded_proto $client_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+# HSTS only on HTTPS responses (an empty value means the header is not sent)
+map $client_proto $hsts {
+    https   "max-age=31536000";
+    default "";
+}
+
 server {
 
     listen 8080;
@@ -11,13 +25,24 @@ server {
     add_header X-Frame-Options "SAMEORIGIN";
     add_header X-Content-Type-Options "nosniff";
     add_header X-XSS-Protection "1; mode=block";
+    add_header Strict-Transport-Security $hsts always;
+
+    # Plain-HTTP visitors coming through the App Gateway -> HTTPS.
+    # Done here, not with AGIC's ssl-redirect: that one redirects the whole
+    # port-80 listener, including cert-manager's /.well-known/acme-challenge/
+    # path, which would break certificate renewals. The challenge path is
+    # routed by the gateway straight to cert-manager and never reaches nginx.
+    # Probes and local runs send no X-Forwarded-Proto, so they are not redirected.
+    if ($http_x_forwarded_proto = "http") {
+        return 301 https://$host$request_uri;
+    }
 
     # applied to every proxied /api/ location below
     # (a location that sets its own proxy_set_header, like /_auth, gets only its own)
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $client_proto;
     proxy_connect_timeout 60s;
     proxy_send_timeout 60s;
     proxy_read_timeout 60s;
