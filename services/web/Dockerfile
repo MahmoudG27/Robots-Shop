@@ -1,6 +1,10 @@
 # stable branch (even minor); rebuilds pick up its latest patch release
 FROM nginx:1.30-alpine
 
+# pull Alpine security fixes released after the base image was built
+# (e.g. busybox) so Trivy's HIGH/CRITICAL gate passes
+RUN apk upgrade --no-cache
+
 RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY default.conf.template /etc/nginx/templates/default.conf.template
