@@ -102,7 +102,9 @@ services:
     env:
       CART_HOST: cart
       USER_HOST: user
-      PAYMENT_GATEWAY: https://paypal.com/
+      # "none" = skip the external call: the firewall blocks paypal.com from AKS
+      # (every payment returned 500), and load tests must not hit a real site
+      PAYMENT_GATEWAY: "none"
       AMQP_HOST: rabbitmq
       PAYMENT_DELAY_MS: "0"
     secrets:
