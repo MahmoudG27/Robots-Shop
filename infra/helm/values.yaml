@@ -11,7 +11,7 @@ ingress:
   tls:
     enabled: true
     host: robotshop-dev.eastus.cloudapp.azure.com # terraform output appgw_fqdn
-    issuer: letsencrypt-staging
+    issuer: letsencrypt-prod # staging validated the flow; prod = browser-trusted
     secretName: robot-shop-tls
     sslRedirect: false
 storageClassName: managed-csi # standard
