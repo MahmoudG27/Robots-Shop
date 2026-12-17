@@ -1,123 +1,599 @@
 {
-  "uid": "mongodb-prod",
-  "title": "MongoDB Dashboard",
+  "uid": "robot-shop-mongodb",
+  "title": "Robot Shop / MongoDB",
+  "description": "MongoDB used by catalogue, user and orders",
+  "tags": [
+    "robot-shop",
+    "database"
+  ],
   "timezone": "browser",
-  "schemaVersion": 38,
+  "schemaVersion": 39,
   "version": 1,
-  "refresh": "10s",
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
   "templating": {
     "list": [
       {
-        "name": "DS_PROMETHEUS",
+        "name": "datasource",
+        "label": "Data source",
         "type": "datasource",
         "query": "prometheus",
-        "label": "Prometheus",
-        "current": {}
+        "current": {
+          "text": "Prometheus",
+          "value": "prometheus"
+        },
+        "hide": 0,
+        "refresh": 1,
+        "regex": "",
+        "options": []
       }
     ]
   },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Robot Shop Overview",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/robot-shop-overview"
+    }
+  ],
   "panels": [
     {
-      "type": "stat",
-      "title": "MongoDB Up",
-      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
-      "datasource": "Prometheus",
-      "targets": [
-        {
-          "expr": "up{job=\"mongodb-exporter\"}"
-        }
-      ]
+      "type": "row",
+      "title": "Health",
+      "id": 1,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
     },
     {
       "type": "stat",
-      "title": "Current Connections",
-      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
-      "datasource": "Prometheus",
+      "title": "MongoDB",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "1 = the exporter can talk to MongoDB. If it says DOWN, catalogue, user and ratings stop working.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
       "targets": [
         {
-          "expr": "mongodb_connections{state=\"current\"}"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(mongodb_up)",
+          "legendFormat": "",
+          "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Connections in use",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Open client connections. The MongoHighConnections alert fires above 100.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(mongodb_connections{state=\"current\"})",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Operations / sec",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "All operations (query, insert, update, delete, command, getmore).",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(mongodb_op_counters_total[$__rate_interval]))",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Resident memory",
+      "id": 5,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "RAM actually used by mongod.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(mongodb_memory{type=\"resident\"})",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decmbytes",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "row",
+      "title": "Activity",
+      "id": 6,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": []
     },
     {
       "type": "timeseries",
-      "title": "Connections Over Time",
-      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 6 },
-      "datasource": "Prometheus",
+      "title": "Operations by type",
+      "id": 7,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "query = reads from catalogue/user; insert/update = new users, orders.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
       "targets": [
         {
-          "expr": "mongodb_connections{state=\"current\"}",
-          "legendFormat": "current"
-        },
-        {
-          "expr": "mongodb_connections{state=\"available\"}",
-          "legendFormat": "available"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (type) (rate(mongodb_op_counters_total[$__rate_interval]))",
+          "legendFormat": "{{type}}",
+          "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true,
+            "gradientMode": "opacity"
+          }
+        },
+        "overrides": []
+      }
     },
     {
       "type": "timeseries",
-      "title": "Document Operations/sec",
-      "gridPos": { "x": 0, "y": 10, "w": 6, "h": 6 },
-      "datasource": "Prometheus",
+      "title": "Documents changed",
+      "id": 8,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Documents returned, inserted, updated and deleted per second.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
       "targets": [
         {
-          "expr": "rate(mongodb_document_total{type=\"inserted\"}[5m])",
-          "legendFormat": "inserted"
-        },
-        {
-          "expr": "rate(mongodb_document_total{type=\"updated\"}[5m])",
-          "legendFormat": "updated"
-        },
-        {
-          "expr": "rate(mongodb_document_total{type=\"deleted\"}[5m])",
-          "legendFormat": "deleted"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (state) (rate(mongodb_mongod_metrics_document_total[$__rate_interval]))",
+          "legendFormat": "{{state}}",
+          "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true,
+            "gradientMode": "opacity"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "row",
+      "title": "Resources",
+      "id": 9,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "panels": []
     },
     {
       "type": "timeseries",
-      "title": "Query Operations/sec",
-      "gridPos": { "x": 6, "y": 10, "w": 6, "h": 6 },
-      "datasource": "Prometheus",
+      "title": "Connections",
+      "id": 10,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
       "targets": [
         {
-          "expr": "rate(mongodb_operation_total{type=\"query\"}[5m])",
-          "legendFormat": "query"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(mongodb_connections{state=\"current\"})",
+          "legendFormat": "in use",
+          "refId": "A"
         },
         {
-          "expr": "rate(mongodb_operation_total{type=\"command\"}[5m])",
-          "legendFormat": "command"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(mongodb_connections{state=\"available\"})",
+          "legendFormat": "available",
+          "refId": "B"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true,
+            "gradientMode": "opacity"
+          }
+        },
+        "overrides": []
+      }
     },
     {
       "type": "timeseries",
-      "title": "Memory Usage (MB)",
-      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 6 },
-      "datasource": "Prometheus",
+      "title": "Memory",
+      "id": 11,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "If the working set reaches the limit, Kubernetes kills the pod (OOMKilled).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
       "targets": [
         {
-          "expr": "mongodb_memory_resident / 1024 / 1024",
-          "legendFormat": "resident"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(mongodb_memory{type=\"resident\"}) * 1024 * 1024",
+          "legendFormat": "mongod resident",
+          "refId": "A"
         },
         {
-          "expr": "mongodb_memory_virtual / 1024 / 1024",
-          "legendFormat": "virtual"
-        }
-      ]
-    },
-    {
-      "type": "timeseries",
-      "title": "Database Size (MB)",
-      "gridPos": { "x": 0, "y": 22, "w": 12, "h": 6 },
-      "datasource": "Prometheus",
-      "targets": [
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(container_memory_working_set_bytes{namespace=\"default\", pod=\"mongodb-0\", container!=\"\", container!=\"POD\"})",
+          "legendFormat": "pod working set",
+          "refId": "B"
+        },
         {
-          "expr": "mongodb_database_size_bytes{database!=\"local\", database!=\"admin\"} / 1024 / 1024",
-          "legendFormat": "{{database}}"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(kube_pod_container_resource_limits{namespace=\"default\", pod=\"mongodb-0\", resource=\"memory\"})",
+          "legendFormat": "pod limit",
+          "refId": "C"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true,
+            "gradientMode": "opacity"
+          }
+        },
+        "overrides": []
+      }
     }
   ]
 }

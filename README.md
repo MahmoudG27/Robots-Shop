@@ -232,9 +232,7 @@ Robots-Shop/
 │   │   ├── mysql-alerts.yaml
 │   │   ├── rabbitmq-alerts.yaml
 │   │   └── redis-alerts.yaml
-│   └── dashboards/                       # Grafana dashboards
-│       ├── business-dashboard.json
-│       └── mysql.json
+│   └── (dashboards live in infra/helm/dashboards/, deployed by ArgoCD)
 │
 ├── 📊 load-gen/                          # Load testing
 │   ├── robot-shop.py                     # Locust test scenarios
@@ -727,21 +725,21 @@ The application exports metrics on multiple endpoints:
 
 #### Available Dashboards
 
-1. **Business Dashboard** (`business-dashboard.json`)
-   - Orders per minute
-   - Revenue trends
-   - User activity
-   - Error rates
+1. **Business Dashboard#### Available Dashboards
 
-2. **MySQL Dashboard** (`mysql.json`)
-   - Query performance
-   - Replication status
-   - Connection pool
+The JSON files live in `infra/helm/dashboards/`. The Helm chart turns each one into a
+ConfigMap labelled `grafana_dashboard=1` in the `monitoring` namespace, and the Grafana
+sidecar loads it, so dashboards are deployed by ArgoCD like everything else (change the
+JSON, commit, and ArgoCD applies it).
 
-#### Access Grafana
+1. **Robot Shop Overview** (`robot-shop-overview.json`): gateway traffic, errors and latency,
+   the business funnel (cart → payment → dispatch), HPA and node scaling, pod resources
+2. **Robot Shop / MongoDB**: health, operations, documents changed, connections, memory
+3. **Robot Shop / MySQL**: health, connections used, statements, buffer pool hit ratio, slow queries
+4. **Robot Shop / Redis**: health, commands, hit ratio, keys, memory against the pod limit
+5. **Robot Shop / RabbitMQ**: orders waiting, consumers, messages in/out, queue depth, memory
 
-```bash
-# Default credentials
+
 # Username: admin
 # Password: (set during deployment)
 
