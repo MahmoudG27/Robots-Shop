@@ -101,7 +101,9 @@ agent_pool_pods_node      = 110
 # User pool: 1 node, D4ads_v5 (4 vCPU / 16GB)
 user_pool_name         = "user"
 user_pool_vm_size      = "Standard_D4ads_v5"
-user_pool_node_count   = 1
+user_pool_node_count   = 2
+user_pool_node_min_count = 1
+user_pool_node_max_count = 3
 user_pool_os_sku       = "Ubuntu"
 user_pool_os_disk_type = "Ephemeral"
 user_pool_os_disk_size = 64
@@ -120,6 +122,7 @@ ssh_allowed_ips = ["<your-public-ip>/32"] # your public IP (curl ifconfig.me) - 
 # This section defines the variables for the Application Gateway.
 appgw_name      = "agw-robotshop-dev-eastus-01"
 appgw_ip_name   = "pip-robotshop-dev-agw-eastus-01"
+appgw_dns_label = "robotshop-dev" # -> robotshop-dev.eastus.cloudapp.azure.com
 appgw_sku       = "WAF_v2"                          # WAF policy in the module requires WAF_v2
 waf_policy_name = "waf-robotshop-dev-agw-eastus-01" # Name of the WAF policy
 

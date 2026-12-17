@@ -295,6 +295,14 @@ variable "user_pool_node_count" {
   type = number
 }
 
+variable "user_pool_node_min_count" {
+  type = number
+}
+
+variable "user_pool_node_max_count" {
+  type = number
+}
+
 variable "user_pool_pods_node" {
   type = number
 }
@@ -312,6 +320,12 @@ variable "user_pool_os_disk_size" {
 }
 
 ##########################################
+
+variable "appgw_dns_label" {
+  description = "Free Azure DNS name for the App Gateway: <label>.<region>.cloudapp.azure.com"
+  type        = string
+  default     = null
+}
 
 variable "appgw_name" {
   type = string

@@ -10,3 +10,8 @@ output "appgw_public_ip" {
 output "waf_policy_id" {
   value = azurerm_web_application_firewall_policy.waf_policy.id
 }
+
+output "appgw_fqdn" {
+  description = "Azure DNS name of the App Gateway public IP (used for the TLS certificate)"
+  value       = azurerm_public_ip.pip_appgw.fqdn
+}

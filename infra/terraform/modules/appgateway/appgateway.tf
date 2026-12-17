@@ -25,6 +25,9 @@ resource "azurerm_public_ip" "pip_appgw" {
   sku_tier            = "Regional"
   zones               = var.appgw_zones
 
+  # free Azure DNS name: <label>.<region>.cloudapp.azure.com (null = none)
+  domain_name_label = var.appgw_dns_label
+
   tags = var.tags
 }
 

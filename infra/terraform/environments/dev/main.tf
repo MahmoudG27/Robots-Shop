@@ -103,13 +103,15 @@ module "AKS" {
   agent_pool_os_disk_size   = var.agent_pool_os_disk_size
   agent_pool_vm_size        = var.agent_pool_vm_size
 
-  user_pool_name         = var.user_pool_name
-  user_pool_node_count   = var.user_pool_node_count
-  user_pool_pods_node    = var.user_pool_pods_node
-  user_pool_os_sku       = var.user_pool_os_sku
-  user_pool_os_disk_type = var.user_pool_os_disk_type
-  user_pool_os_disk_size = var.user_pool_os_disk_size
-  user_pool_vm_size      = var.user_pool_vm_size
+  user_pool_name           = var.user_pool_name
+  user_pool_node_count     = var.user_pool_node_count
+  user_pool_node_min_count = var.user_pool_node_min_count
+  user_pool_node_max_count = var.user_pool_node_max_count
+  user_pool_pods_node      = var.user_pool_pods_node
+  user_pool_os_sku         = var.user_pool_os_sku
+  user_pool_os_disk_type   = var.user_pool_os_disk_type
+  user_pool_os_disk_size   = var.user_pool_os_disk_size
+  user_pool_vm_size        = var.user_pool_vm_size
 
   resource_group_name        = module.ResourceGroup.resource_group_name
   resource_group_id          = module.ResourceGroup.resource_group_id
@@ -129,6 +131,7 @@ module "AKS" {
 
 module "AppGateway" {
   source          = "../../modules/appgateway"
+  appgw_dns_label = var.appgw_dns_label
   appgw_name      = var.appgw_name
   appgw_ip_name   = var.appgw_ip_name
   appgw_sku       = var.appgw_sku

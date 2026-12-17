@@ -71,3 +71,9 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "appgw_dns_label" {
+  description = "DNS label for the App Gateway public IP (<label>.<region>.cloudapp.azure.com). Must be unique in the region; null = no DNS name"
+  type        = string
+  default     = null
+}

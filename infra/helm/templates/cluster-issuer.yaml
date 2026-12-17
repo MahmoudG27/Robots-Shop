@@ -1,0 +1,23 @@
+{{- if and .Values.ingress.enabled .Values.ingress.tls.enabled }}
+# Let's Encrypt issuers for cert-manager (argocd/cert-manager-app.yaml).
+# HTTP-01: Let's Encrypt fetches a token over plain HTTP on port 80; cert-manager
+# serves it through a temporary Ingress that AGIC adds to the App Gateway.
+# Use staging first (untrusted certs, high rate limits), then switch
+# ingress.tls.issuer to letsencrypt-prod.
+{{- range $name, $server := dict "letsencrypt-staging" "https://acme-staging-v02.api.letsencrypt.org/directory" "letsencrypt-prod" "https://acme-v02.api.letsencrypt.org/directory" }}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $name }}
+spec:
+  acme:
+    server: {{ $server }}
+    privateKeySecretRef:
+      name: {{ $name }}-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: {{ $.Values.ingress.className }}
+{{- end }}
+{{- end }}

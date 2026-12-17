@@ -8,6 +8,11 @@ output "appgw_public_ip" {
   value       = module.AppGateway.appgw_public_ip
 }
 
+output "appgw_fqdn" {
+  description = "Azure DNS name of the App Gateway (TLS certificate host)"
+  value       = module.AppGateway.appgw_fqdn
+}
+
 output "firewall_public_ip" {
   description = "All outbound traffic leaves with this IP (whitelist it on 3rd-party services)"
   value       = module.Firewall.fw_public_ip

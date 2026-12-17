@@ -1,0 +1,40 @@
+# cert-manager: issues and renews the ingress TLS certificate from Let's Encrypt.
+# Apply before robot-shop gets tls.enabled (the chart's ClusterIssuers need its CRDs).
+# Firewall (terraform policy.tf, aks-egress): charts.jetstack.io for the chart,
+# quay.io for the images, acme-*.api.letsencrypt.org for the ACME API.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.21.3
+    helm:
+      values: |
+        crds:
+          enabled: true
+          keep: true          # deleting the app must not delete every Certificate
+        prometheus:
+          enabled: true
+          servicemonitor:
+            enabled: true     # picked up by kube-prometheus-stack
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

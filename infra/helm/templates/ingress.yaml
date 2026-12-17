@@ -1,11 +1,27 @@
 {{- if .Values.ingress.enabled }}
+{{- $tls := .Values.ingress.tls }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   namespace: {{ .Values.global.namespace }}
   name: robot-shop
+  {{- if $tls.enabled }}
+  annotations:
+    # cert-manager creates the Certificate and keeps the secret renewed
+    cert-manager.io/cluster-issuer: {{ $tls.issuer }}
+    {{- if $tls.sslRedirect }}
+    # AGIC: HTTP listener redirects to HTTPS
+    appgw.ingress.kubernetes.io/ssl-redirect: "true"
+    {{- end }}
+  {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
+  {{- if $tls.enabled }}
+  tls:
+    - hosts:
+        - {{ required "ingress.tls.host is required when TLS is enabled" $tls.host }}
+      secretName: {{ $tls.secretName }}
+  {{- end }}
   rules:
     - http:
         paths:
@@ -16,4 +32,7 @@ spec:
                 name: web
                 port:
                   number: {{ (index .Values.web.ports 0).port }}
+      {{- if $tls.enabled }}
+      host: {{ $tls.host }}
+      {{- end }}
 {{- end }}

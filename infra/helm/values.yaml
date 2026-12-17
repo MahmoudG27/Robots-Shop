@@ -5,6 +5,15 @@ global:
 ingress:
   enabled: true
   className: azure-application-gateway # nginx
+  # HTTPS with a Let's Encrypt certificate (cert-manager, argocd/cert-manager-app.yaml)
+  # Rollout: 1) enabled + letsencrypt-staging -> check the Certificate is Ready
+  #          2) issuer letsencrypt-prod + sslRedirect true + user COOKIE_SECURE "true"
+  tls:
+    enabled: true
+    host: robotshop-dev.eastus.cloudapp.azure.com # terraform output appgw_fqdn
+    issuer: letsencrypt-staging
+    secretName: robot-shop-tls
+    sslRedirect: false
 storageClassName: managed-csi # standard
 services:
   defaults:

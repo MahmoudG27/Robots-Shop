@@ -54,6 +54,13 @@ resource "azurerm_kubernetes_cluster" "aks" {
     kubelet_disk_type = "OS"
     ultra_ssd_enabled = false
     fips_enabled      = false
+
+    # AKS defaults, declared so every plan does not show them as drift
+    upgrade_settings {
+      max_surge                     = "10%"
+      drain_timeout_in_minutes      = 0
+      node_soak_duration_in_minutes = 0
+    }
   }
 
   # ---------- Networking ----------

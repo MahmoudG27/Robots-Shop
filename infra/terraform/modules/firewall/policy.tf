@@ -113,6 +113,21 @@ resource "azurerm_firewall_policy_rule_collection_group" "aks" {
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
         "raw.githubusercontent.com",
+        "charts.jetstack.io", # cert-manager Helm chart
+      ]
+      protocols {
+        type = "Https"
+        port = 443
+      }
+    }
+
+    # cert-manager: Let's Encrypt ACME API (certificates for the ingress)
+    rule {
+      name             = "letsencrypt"
+      source_addresses = [var.aks_subnet_address]
+      destination_fqdns = [
+        "acme-v02.api.letsencrypt.org",
+        "acme-staging-v02.api.letsencrypt.org",
       ]
       protocols {
         type = "Https"

@@ -82,6 +82,14 @@ variable "user_pool_node_count" {
   type = number
 }
 
+variable "user_pool_node_min_count" {
+  type = number
+}
+
+variable "user_pool_node_max_count" {
+  type = number
+}
+
 variable "user_pool_pods_node" {
   type = number
 }
