@@ -33,13 +33,23 @@ class UserBehavior(HttpUser):
     # statistics; without it every cart id becomes its own entry and the stats
     # table (and memory) grows without bound.
     def get(self, url, name=None):
-        return self.client.get(url, headers=self.headers, name=name)
+        return self._send(self.client.get(url, headers=self.headers, name=name))
 
     def post(self, url, json=None, name=None):
-        return self.client.post(url, json=json, headers=self.headers, name=name)
+        return self._send(self.client.post(url, json=json, headers=self.headers, name=name))
 
     def put(self, url, name=None):
-        return self.client.put(url, headers=self.headers, name=name)
+        return self._send(self.client.put(url, headers=self.headers, name=name))
+
+    # The session cookies are Secure (the public site is HTTPS-only) and a
+    # cookie jar never sends a Secure cookie to an http:// URL. In the cluster
+    # load-gen talks plain HTTP to web:8080, behind the TLS edge, so clear the
+    # flag on the cookies it receives; otherwise every authenticated call
+    # (cart, shipping, payment) gets 401.
+    def _send(self, res):
+        for cookie in self.client.cookies:
+            cookie.secure = False
+        return res
 
     # Sessions are cookies (rs_access JWT + rs_refresh) set by the user
     # service; Locust's client keeps them per simulated user like a browser.

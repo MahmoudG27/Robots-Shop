@@ -17,6 +17,11 @@ ingress:
     secretName: robot-shop-tls
     sslRedirect: false
 storageClassName: managed-csi # standard
+# Grafana dashboards from infra/helm/dashboards/*.json, one ConfigMap each,
+# created in the Grafana namespace for the kube-prometheus-stack sidecar
+grafanaDashboards:
+  enabled: true
+  namespace: monitoring
 services:
   defaults:
     securityContext:

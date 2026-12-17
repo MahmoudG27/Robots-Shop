@@ -1,0 +1,19 @@
+{{- if .Values.grafanaDashboards.enabled }}
+# Grafana dashboards as code: every JSON file in infra/helm/dashboards/.
+# The kube-prometheus-stack Grafana sidecar loads any ConfigMap labelled
+# grafana_dashboard=1 in its namespace; edits go through Git like everything else.
+# A ConfigMap holds at most 1 MiB, so each dashboard gets its own.
+{{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-{{ base $path | trimSuffix ".json" }}
+  namespace: {{ $.Values.grafanaDashboards.namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  {{ base $path }}: |-
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}
