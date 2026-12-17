@@ -206,7 +206,7 @@ services:
 web:
   replicas: 2
   image: web
-  tag: v1.0.0
+  tag: 5f48e8e7a60b5ede1ceb3aa8649d2e9b52a59d29
   ports:
     - name: http
       port: 8080
